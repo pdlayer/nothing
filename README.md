@@ -55,7 +55,11 @@ Every shortcut can be changed in **Settings → Keyboard shortcuts**: click it a
 
 **HTTPS-only mode** upgrades every plain HTTP request, including frames and subresources, to HTTPS. If a site has no working secure version, Nothing shows a warning page instead of falling back silently. You can choose to continue over HTTP for that site until the browser is closed. Local addresses such as `localhost`, `*.local`, and private IP ranges are never upgraded.
 
-**Ask sites not to track me** sends `Sec-GPC: 1` (Global Privacy Control) and `DNT: 1` (Do Not Track) with every request and sets `navigator.globalPrivacyControl` and `navigator.doNotTrack` for page scripts. Sites decide whether to honour them; in some places GPC is a legally binding opt-out of the sale of personal data. WebKitGTK only allows request headers to be changed from inside the web process, so Nothing ships a small web process extension (`src/web_extension.c`) for this.
+**Global Privacy Control** sends `Sec-GPC: 1` with every request and sets `navigator.globalPrivacyControl` for page scripts. Sites decide whether to honour it; in some places it is a legally binding opt-out of the sale of personal data.
+
+**Do Not Track** is a separate switch that sends `DNT: 1` and sets `navigator.doNotTrack`. It is off by default: sites almost never honour it, and because few browsers still send it, it makes the browser easier to fingerprint.
+
+WebKitGTK only allows request headers to be changed from inside the web process, so Nothing ships a small web process extension (`src/web_extension.c`) for these headers.
 
 **DNS** can use the system resolver, Cloudflare, Google, Quad9, AdGuard, or custom servers. With **DNS over HTTPS**, page lookups are encrypted. A custom DNS over HTTPS server is entered as a URL such as `https://dns.example/dns-query`. A plain DNS server is entered as one or more IP addresses.
 

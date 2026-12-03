@@ -312,7 +312,7 @@ impl Browser {
             &["https://chromewebstore.google.com/*"],
             &[],
         ));
-        privacy::attach(manager, self.preferences.borrow().privacy_signals);
+        privacy::attach(manager, self.preferences.borrow().signals());
         for (index, ext) in self.extensions.borrow().iter().enumerate() {
             ext.attach(manager);
             self.register_runtime(manager, index, ext, Some(&ext.world), None);
@@ -819,7 +819,7 @@ impl Browser {
             if let Some(owner) = owner.upgrade() {
                 dns::configure(&owner.preferences.borrow().dns);
                 owner.refresh_https(None);
-                let signals = owner.preferences.borrow().privacy_signals;
+                let signals = owner.preferences.borrow().signals();
                 let views = owner.views();
                 privacy::update(&views, signals);
                 for view in &views {
@@ -1481,7 +1481,7 @@ fn main() -> Result<()> {
         });
         text_effect::attach(&b.address);
         dns::configure(&prefs.dns);
-        privacy::install(prefs.privacy_signals);
+        privacy::install(prefs.signals());
         b.refresh_https(None);
         let panel = gtk::Revealer::builder()
             .transition_type(gtk::RevealerTransitionType::SlideUp)
