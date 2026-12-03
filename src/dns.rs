@@ -310,7 +310,46 @@ async fn read_bytes(client: &mut TcpStream, length: usize) -> std::io::Result<Ve
     Ok(bytes)
 }
 
-async fn lookup(mut resolver: watch::Receiver<Slot>, name: &str) -> Result<Vec<IpAddr>> {
+/// Resolver options for browsing. The defaults ask two servers at a time
+/// and wait 5 s for each; a provider's presets include IPv6 servers, so on a
+/// network without working IPv6 a lookup could wait for those to time out
+/// before trying the IPv4 ones. All servers are asked at once and the first
+/// answer wins, a slow server is given up on after 2 s, and answers are
+/// cached longer and in greater number than the 32 the defaults keep, so a
+/// page's dozens of hosts are not looked up again on every connection.
+fn tune(options: &mut hickory_resolver::config::ResolverOpts) {
+    options.num_concurrent_reqs = 8;
+    options.timeout = Duration::from_secs(2);
+    options.attempts = 2;
+    options.cache_size = 4096;
+    options.positive_min_ttl = Some(Duration::from_secs(60));
+}
+
+/// Set NOTHING_NET_LOG=1 to print how long each lookup and connection takes.
+fn net_log() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("NOTHING_NET_LOG").is_some())
+}
+
+async fn lookup(resolver: watch::Receiver<Slot>, name: &str) -> Result<Vec<IpAddr>> {
+    let started = std::time::Instant::now();
+    let result = resolve(resolver, name).await;
+    if net_log() {
+        match &result {
+            Ok(addresses) => eprintln!(
+                "[net] lookup {name}: {} ms, {addresses:?}",
+                started.elapsed().as_millis()
+            ),
+            Err(error) => eprintln!(
+                "[net] lookup {name}: failed after {} ms: {error:#}",
+                started.elapsed().as_millis()
+            ),
+        }
+    }
+    result
+}
+
+async fn resolve(mut resolver: watch::Receiver<Slot>, name: &str) -> Result<Vec<IpAddr>> {
     let ready = tokio::time::timeout(
         Duration::from_secs(10),
         resolver.wait_for(|slot| slot.is_some()),
@@ -454,7 +493,22 @@ async fn handshake(
     let mut port = [0u8; 2];
     client.read_exact(&mut port).await?;
     let port = u16::from_be_bytes(port);
-    let Some(upstream) = connect_fastest(addresses, port).await else {
+    let started = std::time::Instant::now();
+    let connected = connect_fastest(addresses, port).await;
+    if net_log() {
+        match &connected {
+            Some(stream) => eprintln!(
+                "[net] connect {:?}: {} ms",
+                stream.peer_addr().ok(),
+                started.elapsed().as_millis()
+            ),
+            None => eprintln!(
+                "[net] connect to port {port}: failed after {} ms",
+                started.elapsed().as_millis()
+            ),
+        }
+    }
+    let Some(upstream) = connected else {
         reply(client, 5).await?;
         bail!("could not connect");
     };
@@ -594,9 +648,10 @@ fn start(settings: DnsSettings) -> Result<String> {
         let built = tokio::task::spawn_blocking(move || settings.resolver_config()).await;
         let resolver = match built {
             Ok(Ok(Some(config))) => {
-                TokioResolver::builder_with_config(config, TokioRuntimeProvider::default())
-                    .build()
-                    .map_err(anyhow::Error::from)
+                let mut builder =
+                    TokioResolver::builder_with_config(config, TokioRuntimeProvider::default());
+                tune(builder.options_mut());
+                builder.build().map_err(anyhow::Error::from)
             }
             Ok(Ok(None)) => return,
             Ok(Err(error)) => Err(error),
