@@ -904,15 +904,15 @@ pub fn track_tab_focus(window: &gtk::ApplicationWindow) {
     });
 }
 
-/// Whether `(x, y)` in the notebook is on the empty part of the tab strip,
-/// which acts as the window's title bar.
-fn on_tab_strip_background(notebook: &gtk::Widget, x: f64, y: f64) -> bool {
-    let mut hit = notebook.pick(x, y, gtk::PickFlags::DEFAULT);
+/// Whether `(x, y)` in the tab strip's header is on its empty part, which
+/// acts as the window's title bar, rather than on a tab or a button.
+fn on_tab_strip_background(header: &gtk::Widget, x: f64, y: f64) -> bool {
+    let mut hit = header.pick(x, y, gtk::PickFlags::DEFAULT);
     while let Some(widget) = hit {
-        if widget.is::<gtk::Button>() || widget.css_name() == "tab" || &widget == notebook {
+        if widget.is::<gtk::Button>() || widget.css_name() == "tab" {
             return false;
         }
-        if widget.css_name() == "header" && widget.parent().as_ref() == Some(notebook) {
+        if &widget == header {
             return true;
         }
         hit = widget.parent();
@@ -955,16 +955,27 @@ fn titlebar_action(window: &gtk::Window, action: &str, event: Option<gtk::gdk::E
 /// reached the browser.
 pub fn draggable_tab_strip(pages: &gtk::Notebook) {
     use gtk::gdk::{BUTTON_MIDDLE, BUTTON_PRIMARY, BUTTON_SECONDARY};
+    // The controllers sit on the strip's header, not on the notebook: on the
+    // notebook they also saw every press on the page below in the capture
+    // phase, before the page did.
+    let mut child = pages.first_child();
+    let header = loop {
+        match child {
+            Some(widget) if widget.css_name() == "header" => break widget,
+            Some(widget) => child = widget.next_sibling(),
+            None => return,
+        }
+    };
     let click = gtk::GestureClick::builder().button(0).build();
     click.set_propagation_phase(gtk::PropagationPhase::Capture);
     click.connect_pressed(|gesture, presses, x, y| {
-        let Some(notebook) = gesture.widget() else {
+        let Some(header) = gesture.widget() else {
             return;
         };
-        if !on_tab_strip_background(&notebook, x, y) {
+        if !on_tab_strip_background(&header, x, y) {
             return;
         }
-        let Some(window) = notebook.root().and_downcast::<gtk::Window>() else {
+        let Some(window) = header.root().and_downcast::<gtk::Window>() else {
             return;
         };
         let settings = gtk::Settings::default();
@@ -989,7 +1000,7 @@ pub fn draggable_tab_strip(pages: &gtk::Notebook) {
         gesture.set_state(gtk::EventSequenceState::Claimed);
         titlebar_action(&window, &action, gesture.current_event());
     });
-    pages.add_controller(click);
+    header.add_controller(click);
 
     let drag = gtk::GestureDrag::builder().button(BUTTON_PRIMARY).build();
     drag.set_propagation_phase(gtk::PropagationPhase::Capture);
@@ -1023,7 +1034,7 @@ pub fn draggable_tab_strip(pages: &gtk::Notebook) {
             gesture.reset();
         }
     });
-    pages.add_controller(drag);
+    header.add_controller(drag);
 }
 
 /// Keep interactive resizing inside the glass surface instead of allocating

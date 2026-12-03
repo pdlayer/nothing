@@ -310,21 +310,6 @@ async fn read_bytes(client: &mut TcpStream, length: usize) -> std::io::Result<Ve
     Ok(bytes)
 }
 
-/// Resolver options for browsing. The defaults ask two servers at a time
-/// and wait 5 s for each; a provider's presets include IPv6 servers, so on a
-/// network without working IPv6 a lookup could wait for those to time out
-/// before trying the IPv4 ones. All servers are asked at once and the first
-/// answer wins, a slow server is given up on after 2 s, and answers are
-/// cached longer and in greater number than the 32 the defaults keep, so a
-/// page's dozens of hosts are not looked up again on every connection.
-fn tune(options: &mut hickory_resolver::config::ResolverOpts) {
-    options.num_concurrent_reqs = 8;
-    options.timeout = Duration::from_secs(2);
-    options.attempts = 2;
-    options.cache_size = 4096;
-    options.positive_min_ttl = Some(Duration::from_secs(60));
-}
-
 /// Set NOTHING_NET_LOG=1 to print how long each lookup and connection takes.
 fn net_log() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
@@ -494,9 +479,18 @@ async fn handshake(
     client.read_exact(&mut port).await?;
     let port = u16::from_be_bytes(port);
     let started = std::time::Instant::now();
-    let connected = connect_fastest(addresses, port).await;
+    let mut upstream = None;
+    for ip in addresses {
+        let address = SocketAddr::new(ip, port);
+        if let Ok(Ok(stream)) =
+            tokio::time::timeout(Duration::from_secs(10), TcpStream::connect(address)).await
+        {
+            upstream = Some(stream);
+            break;
+        }
+    }
     if net_log() {
-        match &connected {
+        match &upstream {
             Some(stream) => eprintln!(
                 "[net] connect {:?}: {} ms",
                 stream.peer_addr().ok(),
@@ -508,7 +502,7 @@ async fn handshake(
             ),
         }
     }
-    let Some(upstream) = connected else {
+    let Some(upstream) = upstream else {
         reply(client, 5).await?;
         bail!("could not connect");
     };
@@ -583,62 +577,6 @@ pub fn configure(settings: &DnsSettings) {
     });
 }
 
-/// Delay before trying the next address while earlier attempts are pending.
-const STAGGER: Duration = Duration::from_millis(250);
-/// Longest a single connection attempt may take.
-const CONNECT_TIMEOUT: Duration = Duration::from_secs(8);
-
-/// Connects to the first address that answers, after RFC 8305 (Happy
-/// Eyeballs): IPv6 and IPv4 addresses take turns, a new attempt starts
-/// every 250 ms or as soon as one fails, and the first connection wins.
-/// Trying the addresses one by one, each with a 10 s timeout, made every
-/// site on a network with broken IPv6 wait 10 s per IPv6 address, and
-/// WebKit often gave up first, so pages loaded slowly or not at first try.
-async fn connect_fastest(addresses: Vec<IpAddr>, port: u16) -> Option<TcpStream> {
-    let first_v6 = addresses.first().is_some_and(IpAddr::is_ipv6);
-    let (v6, v4): (Vec<IpAddr>, Vec<IpAddr>) = addresses.into_iter().partition(IpAddr::is_ipv6);
-    let (mut first, mut second) = if first_v6 {
-        (v6.into_iter(), v4.into_iter())
-    } else {
-        (v4.into_iter(), v6.into_iter())
-    };
-    let mut ordered = Vec::new();
-    loop {
-        match (first.next(), second.next()) {
-            (None, None) => break,
-            (a, b) => ordered.extend(a.into_iter().chain(b)),
-        }
-    }
-    let mut pending = ordered.into_iter().map(|ip| SocketAddr::new(ip, port));
-    let mut attempts = tokio::task::JoinSet::new();
-    loop {
-        let started = match pending.next() {
-            Some(address) => {
-                attempts.spawn(tokio::time::timeout(
-                    CONNECT_TIMEOUT,
-                    TcpStream::connect(address),
-                ));
-                true
-            }
-            None => false,
-        };
-        if attempts.is_empty() {
-            return None;
-        }
-        let finished = if started {
-            match tokio::time::timeout(STAGGER, attempts.join_next()).await {
-                Ok(finished) => finished,
-                Err(_) => continue,
-            }
-        } else {
-            attempts.join_next().await
-        };
-        if let Some(Ok(Ok(Ok(stream)))) = finished {
-            return Some(stream);
-        }
-    }
-}
-
 fn start(settings: DnsSettings) -> Result<String> {
     settings.validate()?;
     let proxy = proxy()?;
@@ -648,10 +586,9 @@ fn start(settings: DnsSettings) -> Result<String> {
         let built = tokio::task::spawn_blocking(move || settings.resolver_config()).await;
         let resolver = match built {
             Ok(Ok(Some(config))) => {
-                let mut builder =
-                    TokioResolver::builder_with_config(config, TokioRuntimeProvider::default());
-                tune(builder.options_mut());
-                builder.build().map_err(anyhow::Error::from)
+                TokioResolver::builder_with_config(config, TokioRuntimeProvider::default())
+                    .build()
+                    .map_err(anyhow::Error::from)
             }
             Ok(Ok(None)) => return,
             Ok(Err(error)) => Err(error),
