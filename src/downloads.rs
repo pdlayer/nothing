@@ -546,6 +546,29 @@ impl Downloads {
         }
     }
 
+    /// Downloads still running.
+    pub fn active_count(&self) -> usize {
+        self.items
+            .borrow()
+            .iter()
+            .filter(|item| item.state.get() == State::Active)
+            .count()
+    }
+
+    /// Cancels every running download, for quitting.
+    pub fn cancel_all(&self) {
+        let running: Vec<Download> = self
+            .items
+            .borrow()
+            .iter()
+            .filter(|item| item.state.get() == State::Active)
+            .map(|item| item.download.clone())
+            .collect();
+        for download in running {
+            download.cancel();
+        }
+    }
+
     pub fn is_open(&self) -> bool {
         self.target.get() > 0.5
     }

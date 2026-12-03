@@ -1974,6 +1974,93 @@ fn main() -> Result<()> {
             }
         });
         layout.add_controller(outside_click);
+        // Closing the window while files are still downloading would cancel
+        // them without a word, so ask first.
+        let quit_message = gtk::Label::new(None);
+        quit_message.set_xalign(0.);
+        quit_message.set_wrap(true);
+        quit_message.set_max_width_chars(40);
+        quit_message.add_css_class("permission-message");
+        let quit_hint = gtk::Label::new(Some(
+            "Closing the browser cancels them, and the partly downloaded files are removed.",
+        ));
+        quit_hint.set_xalign(0.);
+        quit_hint.set_wrap(true);
+        quit_hint.set_max_width_chars(40);
+        quit_hint.add_css_class("dim-label");
+        let keep = gtk::Button::with_label("Keep downloading");
+        keep.add_css_class("permission-block");
+        let quit = gtk::Button::with_label("Cancel and close");
+        quit.add_css_class("permission-allow");
+        let quit_actions = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        quit_actions.set_halign(gtk::Align::End);
+        quit_actions.append(&keep);
+        quit_actions.append(&quit);
+        let quit_card = gtk::Box::new(gtk::Orientation::Vertical, 10);
+        quit_card.add_css_class("permission-prompt");
+        quit_card.append(&quit_message);
+        quit_card.append(&quit_hint);
+        quit_card.append(&quit_actions);
+        let quit_prompt = gtk::Revealer::builder()
+            .transition_type(gtk::RevealerTransitionType::Crossfade)
+            .transition_duration(160)
+            .halign(gtk::Align::Center)
+            .valign(gtk::Align::Center)
+            .child(&quit_card)
+            .build();
+        layout.add_overlay(&quit_prompt);
+        let leaving = Rc::new(std::cell::Cell::new(false));
+        {
+            let prompt = quit_prompt.downgrade();
+            keep.connect_clicked(move |_| {
+                if let Some(prompt) = prompt.upgrade() {
+                    prompt.set_reveal_child(false);
+                }
+            });
+            let running = downloads.clone();
+            let confirmed = leaving.clone();
+            let weak_window = window.downgrade();
+            quit.connect_clicked(move |_| {
+                running.cancel_all();
+                confirmed.set(true);
+                if let Some(window) = weak_window.upgrade() {
+                    window.close();
+                }
+            });
+            let running = downloads.clone();
+            let prompt = quit_prompt.downgrade();
+            let message = quit_message.downgrade();
+            let keep = keep.downgrade();
+            window.connect_close_request(move |_| {
+                let count = running.active_count();
+                if leaving.get() || count == 0 {
+                    return gtk::glib::Propagation::Proceed;
+                }
+                if let (Some(prompt), Some(message)) = (prompt.upgrade(), message.upgrade()) {
+                    message.set_label(&if count == 1 {
+                        "A file is still downloading.".to_owned()
+                    } else {
+                        format!("{count} files are still downloading.")
+                    });
+                    prompt.set_reveal_child(true);
+                    if let Some(keep) = keep.upgrade() {
+                        keep.grab_focus();
+                    }
+                }
+                gtk::glib::Propagation::Stop
+            });
+        }
+        let escape = gtk::EventControllerKey::new();
+        escape.set_propagation_phase(gtk::PropagationPhase::Capture);
+        let prompt = quit_prompt.downgrade();
+        escape.connect_key_pressed(move |_, key, _, _| match prompt.upgrade() {
+            Some(prompt) if key == gtk::gdk::Key::Escape && prompt.reveals_child() => {
+                prompt.set_reveal_child(false);
+                gtk::glib::Propagation::Stop
+            }
+            _ => gtk::glib::Propagation::Proceed,
+        });
+        window.add_controller(escape);
         strip.add_overlay(&save_strip);
         let place_dock: Rc<dyn Fn()> = {
             let load_bar = load_bar.clone();
