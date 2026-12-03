@@ -187,6 +187,77 @@ pub fn style_start_search(entry: &gtk::Entry) {
 }
 
 /// Overlay navigation so revealing it does not resize the web page.
+/// Thickness of indicator lines drawn inside the dock.
+pub const DOCK_LINE: f64 = 2.5;
+/// Corner radius of the dock outside the window.
+pub const DOCK_RADIUS: f64 = 16.;
+
+fn rounded_path(cr: &gtk::cairo::Context, x: f64, y: f64, width: f64, height: f64, radius: f64) {
+    let radius = radius.min(height / 2.).min(width / 2.).max(0.);
+    let quarter = std::f64::consts::FRAC_PI_2;
+    cr.new_sub_path();
+    cr.arc(x + width - radius, y + radius, radius, -quarter, 0.);
+    cr.arc(x + width - radius, y + height - radius, radius, 0., quarter);
+    cr.arc(
+        x + radius,
+        y + height - radius,
+        radius,
+        quarter,
+        2. * quarter,
+    );
+    cr.arc(x + radius, y + radius, radius, 2. * quarter, 3. * quarter);
+    cr.close_path();
+}
+
+/// Restricts drawing to a thin band that runs along the dock's top edge and
+/// bends down with its rounded corners, ending halfway down the sides.
+/// Indicators inside the dock fill full-height rectangles through this clip,
+/// so a progress line follows the dock's outline instead of being cut off
+/// at the corners.
+pub fn clip_to_dock_edge(cr: &gtk::cairo::Context, width: f64, height: f64) {
+    let radius = DOCK_RADIUS.min(height / 2.);
+    cr.rectangle(0., 0., width, height / 2.);
+    cr.clip();
+    cr.set_fill_rule(gtk::cairo::FillRule::EvenOdd);
+    rounded_path(cr, 0., 0., width, height, radius);
+    rounded_path(
+        cr,
+        DOCK_LINE,
+        DOCK_LINE,
+        width - 2. * DOCK_LINE,
+        height - 2. * DOCK_LINE,
+        radius - DOCK_LINE,
+    );
+    cr.clip();
+    cr.set_fill_rule(gtk::cairo::FillRule::Winding);
+}
+
+/// Moves an indicator line between the strip along the page edge and the
+/// dock, where it follows the dock's outline.
+pub fn place_indicator(
+    line: &gtk::DrawingArea,
+    target: &gtk::Overlay,
+    in_dock: bool,
+    strip_height: i32,
+) {
+    if line.parent().as_ref() != Some(target.upcast_ref()) {
+        if let Some(current) = line.parent().and_downcast::<gtk::Overlay>() {
+            current.remove_overlay(line);
+        }
+        target.add_overlay(line);
+    }
+    if in_dock {
+        line.add_css_class("in-dock");
+        line.set_valign(gtk::Align::Fill);
+        line.set_content_height(0);
+    } else {
+        line.remove_css_class("in-dock");
+        line.set_valign(gtk::Align::End);
+        line.set_content_height(strip_height);
+    }
+    line.queue_draw();
+}
+
 pub fn save_strip(panel: &gtk::Revealer) -> (gtk::DrawingArea, std::rc::Rc<dyn Fn()>) {
     use std::{
         cell::{Cell, RefCell},
@@ -201,11 +272,18 @@ pub fn save_strip(panel: &gtk::Revealer) -> (gtk::DrawingArea, std::rc::Rc<dyn F
     strip.set_visible(false);
     let length = Rc::new(Cell::new(1.0_f64));
     let drawn = length.clone();
-    strip.set_draw_func(move |_, cr, width, height| {
-        let width = f64::from(width);
+    strip.set_draw_func(move |area, cr, width, height| {
+        let (width, height) = (f64::from(width), f64::from(height));
         let filled = width * drawn.get();
         cr.set_source_rgb(119. / 255., 187. / 255., 134. / 255.);
-        cr.rectangle(width - filled, 0., filled, f64::from(height));
+        if area.has_css_class("in-dock") {
+            // Inside the dock the line shrinks towards the middle, so it stays
+            // centred on the dock and bends with both corners.
+            clip_to_dock_edge(cr, width, height);
+            cr.rectangle((width - filled) / 2., 0., filled, height);
+        } else {
+            cr.rectangle(width - filled, 0., filled, height);
+        }
         let _ = cr.fill();
     });
 

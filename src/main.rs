@@ -1847,8 +1847,12 @@ fn main() -> Result<()> {
         };
         let load_bar = Rc::new(progress::LoadBar::new());
         b.page_progress.replace(Some(load_bar.clone()));
+        let download_line = downloads::install(&browsing_session(), &strip);
+        strip.add_overlay(&save_strip);
         let place_dock: Rc<dyn Fn()> = {
             let load_bar = load_bar.clone();
+            let save_line = save_strip.clone();
+            let download_line = download_line.clone();
             let pill = dock_handle.pill.downgrade();
             let strip = strip.downgrade();
             let window = window.downgrade();
@@ -1887,16 +1891,13 @@ fn main() -> Result<()> {
                         layout.add_overlay(&dock);
                     }
                 }
-                // The load bar sits inside the dock while it is outside the
-                // page, and along the page edge otherwise.
+                // Load, save and download lines sit inside the dock while it
+                // is outside the page, following its rounded outline, and
+                // along the page edge otherwise.
                 if let (Some(pill), Some(strip)) = (pill.upgrade(), strip.upgrade()) {
                     let target = if outside { &pill } else { &strip };
-                    let line = &load_bar.widget;
-                    if line.parent().as_ref() != Some(target.upcast_ref()) {
-                        if let Some(current) = line.parent().and_downcast::<gtk::Overlay>() {
-                            current.remove_overlay(line);
-                        }
-                        target.add_overlay(line);
+                    for line in [&load_bar.widget, &save_line, &download_line] {
+                        chrome::place_indicator(line, target, outside, 3);
                     }
                     load_bar.set_rounded(outside);
                 }
@@ -1921,8 +1922,6 @@ fn main() -> Result<()> {
         window.connect_default_height_notify(move |_| resized());
         let realized = schedule_input.clone();
         window.connect_realize(move |_| realized());
-        downloads::install(&browsing_session(), &strip);
-        strip.add_overlay(&save_strip);
         window.present();
         b.new_tab();
         b.start_menu_backgrounds();

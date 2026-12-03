@@ -11,8 +11,6 @@ use std::{
     rc::Rc,
 };
 
-const RADIUS: f64 = 16.;
-const LINE: f64 = 2.5;
 const FADE: f64 = 0.25;
 
 #[derive(Default)]
@@ -31,17 +29,6 @@ pub struct LoadBar {
     state: Rc<State>,
 }
 
-fn rounded_rect(cr: &gtk::cairo::Context, width: f64, height: f64, radius: f64) {
-    let radius = radius.min(height / 2.).min(width / 2.);
-    let quarter = std::f64::consts::FRAC_PI_2;
-    cr.new_sub_path();
-    cr.arc(width - radius, radius, radius, -quarter, 0.);
-    cr.arc(width - radius, height - radius, radius, 0., quarter);
-    cr.arc(radius, height - radius, radius, quarter, 2. * quarter);
-    cr.arc(radius, radius, radius, 2. * quarter, 3. * quarter);
-    cr.close_path();
-}
-
 impl LoadBar {
     pub fn new() -> Self {
         let widget = gtk::DrawingArea::new();
@@ -58,31 +45,23 @@ impl LoadBar {
             let (width, height) = (f64::from(width), f64::from(height));
             cr.set_source_rgba(0.31, 0.58, 0.95, alpha);
             if drawn.rounded.get() {
-                // A line along the top of the dock, clipped to its shape so
-                // it bends with the corners instead of sticking out of them.
-                rounded_rect(cr, width, height, RADIUS);
-                cr.clip();
-                cr.rectangle(0., 0., width * shown, LINE);
+                // A line along the dock's outline: across the top and down
+                // around both rounded corners.
+                crate::chrome::clip_to_dock_edge(cr, width, height);
+                cr.rectangle(0., 0., width * shown, height);
             } else {
                 cr.rectangle(0., 0., width * shown, height);
             }
             let _ = cr.fill();
         });
-        let bar = Self { widget, state };
-        bar.set_rounded(false);
-        bar
+        widget.set_valign(gtk::Align::End);
+        widget.set_content_height(3);
+        Self { widget, state }
     }
 
     /// Draws inside the rounded dock (`true`) or as a flat strip (`false`).
     pub fn set_rounded(&self, rounded: bool) {
         self.state.rounded.set(rounded);
-        if rounded {
-            self.widget.set_valign(gtk::Align::Fill);
-            self.widget.set_content_height(0);
-        } else {
-            self.widget.set_valign(gtk::Align::End);
-            self.widget.set_content_height(3);
-        }
         self.widget.queue_draw();
     }
 

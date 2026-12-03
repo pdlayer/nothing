@@ -366,7 +366,8 @@ fn cancel(model: &Rc<RefCell<Model>>) {
     kick(model);
 }
 
-pub fn install(session: &NetworkSession, strip: &gtk::Overlay) {
+/// Returns the progress line so the caller can move it into the dock.
+pub fn install(session: &NetworkSession, strip: &gtk::Overlay) -> gtk::DrawingArea {
     let area = gtk::DrawingArea::new();
     area.set_hexpand(true);
     area.set_valign(gtk::Align::End);
@@ -398,17 +399,18 @@ pub fn install(session: &NetworkSession, strip: &gtk::Overlay) {
     }));
 
     let painter = model.clone();
-    area.set_draw_func(move |_, cr, width, height| {
+    area.set_draw_func(move |area, cr, width, height| {
         let now = Instant::now();
         let state = painter.borrow();
-        draw_bar(
-            cr,
-            f64::from(width),
-            f64::from(height),
-            &state,
-            now,
-            state.alpha(now),
-        );
+        let (width, height) = (f64::from(width), f64::from(height));
+        // Inside the dock the bar follows its rounded outline.
+        let band = if area.has_css_class("in-dock") {
+            crate::chrome::clip_to_dock_edge(cr, width, height);
+            height
+        } else {
+            BAR_HEIGHT
+        };
+        draw_bar(cr, width, height, band, &state, now, state.alpha(now));
     });
 
     let motion = gtk::EventControllerMotion::new();
@@ -439,12 +441,21 @@ pub fn install(session: &NetworkSession, strip: &gtk::Overlay) {
             enqueue(&model, download);
         }
     });
+    area
 }
 
-fn draw_bar(cr: &cairo::Context, width: f64, height: f64, state: &Model, now: Instant, alpha: f64) {
+fn draw_bar(
+    cr: &cairo::Context,
+    width: f64,
+    height: f64,
+    band: f64,
+    state: &Model,
+    now: Instant,
+    alpha: f64,
+) {
     let color = mix(BLUE, RED, state.red());
     cr.set_source_rgba(0.16, 0.17, 0.19, alpha);
-    cr.rectangle(0., height - BAR_HEIGHT, width, BAR_HEIGHT);
+    cr.rectangle(0., height - band, width, band);
     let _ = cr.fill();
     let (fill_left, fill_right) = if state.indeterminate {
         let band = width * 0.28;
@@ -456,11 +467,6 @@ fn draw_bar(cr: &cairo::Context, width: f64, height: f64, state: &Model, now: In
         (0.0, width * state.progress)
     };
     cr.set_source_rgba(color.0, color.1, color.2, alpha);
-    cr.rectangle(
-        fill_left,
-        height - BAR_HEIGHT,
-        fill_right - fill_left,
-        BAR_HEIGHT,
-    );
+    cr.rectangle(fill_left, height - band, fill_right - fill_left, band);
     let _ = cr.fill();
 }
