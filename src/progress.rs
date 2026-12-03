@@ -47,6 +47,7 @@ impl LoadBar {
                 // A line along the dock's outline: across the top and down
                 // around both rounded corners.
                 crate::chrome::clip_to_dock_edge(cr, width, height);
+                cr.push_group();
             }
             // Pure white, after the Nothing palette. The growing end is
             // soft, and hardens as the line reaches the far edge.
@@ -60,6 +61,9 @@ impl LoadBar {
                 height,
                 {
                     let (r, g, b) = crate::theme::ink();
+                    if drawn.rounded.get() {
+                        crate::chrome::fade_dock_ends(cr, height);
+                    }
                     (r, g, b, alpha)
                 },
                 0.,

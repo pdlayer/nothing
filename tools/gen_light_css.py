@@ -26,6 +26,11 @@ SURFACE = {
     "#6e7070": "#8a8c8c", "#b1b3b3": "#5c5e5e", "#000000": "#f2f2ee",
 }
 TEXT_PROPS = {"color", "caret-color"}
+PAINT_PROPS = {
+    "color", "caret-color", "background", "background-color", "background-image",
+    "box-shadow", "border", "border-color", "border-top", "border-bottom",
+    "border-left", "border-right", "outline", "outline-color", "-gtk-icon-filter",
+}
 
 
 def rgba(match, light):
@@ -99,11 +104,17 @@ def generate():
                     continue
                 prop, value = decl.split(":", 1)
                 prop = prop.strip()
-                if not COLOUR.search(value) or prop.startswith("transition"):
+                if "@GRAIN@" in value or prop.startswith("transition"):
                     continue
-                mapped = map_value(prop, value.strip())
-                if mapped != value.strip():
-                    decls.append(f"  {prop}: {mapped};")
+                # Every colour-carrying property is mirrored, changed or not
+                # (including "transparent" and "none"): the light rules are
+                # one class more specific than the dark ones, so a light
+                # rule from a general selector would otherwise beat a more
+                # specific dark rule, such as the transparent window around
+                # the dock.
+                if not (COLOUR.search(value) or prop in PAINT_PROPS):
+                    continue
+                decls.append(f"  {prop}: {map_value(prop, value.strip())};")
             if decls:
                 selectors = ",\n".join(scope(s) for s in head.split(","))
                 out.append(f"{selectors} {{\n" + "\n".join(decls) + "\n}")

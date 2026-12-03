@@ -295,6 +295,25 @@ pub fn clip_to_dock_edge(cr: &gtk::cairo::Context, width: f64, height: f64) {
     cr.set_fill_rule(gtk::cairo::FillRule::Winding);
 }
 
+/// Finishes a line drawn after `clip_to_dock_edge` and `cr.push_group()`:
+/// the parts that bend down the dock's sides fade out towards their ends,
+/// so the line seems to come out of the outline instead of being cut off
+/// halfway down each side. The top edge stays at full strength.
+pub fn fade_dock_ends(cr: &gtk::cairo::Context, height: f64) {
+    if cr.pop_group_to_source().is_err() {
+        return;
+    }
+    let bottom = (height / 2.).max(DOCK_LINE + 1.);
+    let mask = gtk::cairo::LinearGradient::new(0., 0., 0., bottom);
+    let start = DOCK_LINE / bottom;
+    for t in [0., 0.2, 0.4, 0.6, 0.8, 1.] {
+        let ease = 1. - t * t * (3. - 2. * t);
+        mask.add_color_stop_rgba(start + (1. - start) * t, 0., 0., 0., ease);
+    }
+    mask.add_color_stop_rgba(0., 0., 0., 0., 1.);
+    let _ = cr.mask(&mask);
+}
+
 /// Moves an indicator line between the strip along the page edge and the
 /// dock, where it follows the dock's outline.
 pub fn place_indicator(
@@ -344,9 +363,11 @@ pub fn save_strip(panel: &gtk::Revealer) -> (gtk::DrawingArea, std::rc::Rc<dyn F
             // centred on the dock and bends with both corners. Both ends move,
             // so both are soft.
             clip_to_dock_edge(cr, width, height);
+            cr.push_group();
             let fade = FEATHER.min((width - filled) / 2.);
             let left = (width - filled) / 2.;
             fill_feathered(cr, left, left + filled, 0., height, colour, fade, fade);
+            fade_dock_ends(cr, height);
         } else {
             // Anchored at the right; the moving left end is soft.
             let fade = FEATHER.min(width - filled);

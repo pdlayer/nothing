@@ -16,4 +16,4 @@ window.light .permission-prompt button.permission-allow:hover { background: #333
 window.light image.glyph { -gtk-icon-filter: invert(1); }
 window.light .window-controls button.close-window:hover image.glyph { -gtk-icon-filter: none; }
 /* Light glass keeps a bright rim. */
-window.light.compositor-glass { box-shadow: inset 0 1px alpha(white, .5); }
+window.light.compositor-glass:not(.dock-outside) { box-shadow: inset 0 1px alpha(white, .5); }
