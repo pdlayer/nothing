@@ -43,7 +43,8 @@ impl LoadBar {
                 return;
             }
             let (width, height) = (f64::from(width), f64::from(height));
-            cr.set_source_rgba(0.31, 0.58, 0.95, alpha);
+            // Pure white, after the Nothing palette.
+            cr.set_source_rgba(1., 1., 1., alpha);
             if drawn.rounded.get() {
                 // A line along the dock's outline: across the top and down
                 // around both rounded corners.

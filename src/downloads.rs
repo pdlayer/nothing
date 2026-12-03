@@ -17,8 +17,10 @@ const HOLD_SECS: f64 = 0.45;
 const RED_HOLD_SECS: f64 = 0.30;
 const FADE_SECS: f64 = 0.26;
 
-const BLUE: (f64, f64, f64) = (0.20, 0.46, 0.96);
-const RED: (f64, f64, f64) = (0.85, 0.26, 0.23);
+/// Running downloads: pure white from the Nothing palette.
+const BLUE: (f64, f64, f64) = (1., 1., 1.);
+/// Failures: Nothing OS widget red, #D71920.
+const RED: (f64, f64, f64) = (215. / 255., 25. / 255., 32. / 255.);
 
 struct Active {
     download: Download,
@@ -1177,7 +1179,7 @@ fn draw_graph(cr: &cairo::Context, width: f64, height: f64, item: &Item) {
     }
     cr.line_to(reach, baseline);
     cr.close_path();
-    cr.set_source_rgba(BLUE.0, BLUE.1, BLUE.2, 0.22 * ease_out_cubic(rise));
+    cr.set_source_rgba(BLUE.0, BLUE.1, BLUE.2, 0.14 * ease_out_cubic(rise));
     let _ = cr.fill();
     // The curve itself, which starts out as the progress line.
     cr.set_line_width(2. - 0.5 * rise);
@@ -1202,7 +1204,7 @@ fn draw_bar(
     alpha: f64,
 ) {
     let color = mix(BLUE, RED, state.red());
-    cr.set_source_rgba(0.16, 0.17, 0.19, alpha);
+    cr.set_source_rgba(0.12, 0.12, 0.12, alpha);
     cr.rectangle(0., height - band, width, band);
     let _ = cr.fill();
     let (fill_left, fill_right) = if state.indeterminate {

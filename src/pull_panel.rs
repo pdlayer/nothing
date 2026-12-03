@@ -81,9 +81,9 @@ mod imp {
                 .root()
                 .is_some_and(|root| root.has_css_class("compositor-glass"));
             let background = if glass {
-                gdk::RGBA::new(22. / 255., 22. / 255., 24. / 255., 0.86)
+                gdk::RGBA::new(0., 0., 0., 0.86)
             } else {
-                gdk::RGBA::new(31. / 255., 31. / 255., 31. / 255., 1.)
+                gdk::RGBA::new(14. / 255., 14. / 255., 14. / 255., 1.)
             };
             if closing {
                 // Sink a little and shrink towards the bottom centre while

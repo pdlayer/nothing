@@ -1,15 +1,15 @@
 window.nothing-window {
   font-family: "Geist", sans-serif;
-  background: #1a1b1e;
-  color: #e4e5e7;
+  background: #000000;
+  color: #ffffff;
   border-radius: 9px;
 }
 window.nothing-window.maximized, window.nothing-window.fullscreen { border-radius: 0; }
 headerbar.navigation {
   min-height: 40px;
   padding: 0 6px;
-  background: #191919;
-  color: #e4e5e7;
+  background: #000000;
+  color: #ffffff;
   border: 0;
   border-bottom: 0;
   box-shadow: none;
@@ -24,24 +24,24 @@ headerbar.navigation {
   margin: 0;
   box-shadow: none;
 }
-.navigation button:hover, .browser-tabs tab button:hover { background: #383a40; }
+.navigation button:hover, .browser-tabs tab button:hover { background: #242424; }
 .navigation entry {
   min-height: 28px;
   margin: 4px 8px;
   padding: 0 12px;
-  background: #252525;
-  color: #ededee;
-  caret-color: #ededee;
-  border: 1px solid #343434;
+  background: #161616;
+  color: #ffffff;
+  caret-color: #ffffff;
+  border: 1px solid #2b2b2b;
   border-radius: 10px;
   box-shadow: none;
 }
-.navigation entry:focus-within { outline: none; border-color: #858991; }
-.navigation entry selection { background: #505d73; color: white; }
-notebook.browser-tabs { border: none; background: #1a1b1e; color: #e4e5e7; }
-.browser-tabs > header { padding: 0; min-height: 28px; border: none; background: #191919; }
+.navigation entry:focus-within { outline: none; border-color: #6e7070; }
+.navigation entry selection { background: #002f6c; color: white; }
+notebook.browser-tabs { border: none; background: #000000; color: #ffffff; }
+.browser-tabs > header { padding: 0; min-height: 28px; border: none; background: #000000; }
 .browser-tabs > header tab {
-  color: #a9a7a2;
+  color: #b1b3b3;
   background: transparent;
   border: 0;
   border-bottom: 2px solid transparent;
@@ -52,22 +52,22 @@ notebook.browser-tabs { border: none; background: #1a1b1e; color: #e4e5e7; }
   min-height: 26px;
   box-shadow: none;
 }
-.browser-tabs > header tab:hover { color: #efefeb; }
+.browser-tabs > header tab:hover { color: #ffffff; }
 .browser-tabs > header tab:checked,
-.browser-tabs > header .active-tab { color: #efefeb; }
-.browser-tabs > header .active-tab { box-shadow: inset 0 -2px #b9b6af; }
+.browser-tabs > header .active-tab { color: #ffffff; }
+.browser-tabs > header .active-tab { box-shadow: inset 0 -2px #ffffff; }
 .nothing-window .browser-tabs > header tab:focus,
 .nothing-window notebook.browser-tabs:focus-visible > header tab:checked { outline: none; }
 .nothing-window.tab-keyboard notebook.browser-tabs:focus-visible > header tab:checked,
 .nothing-window.tab-keyboard .browser-tabs > header tab:focus-visible {
-  outline: 1px solid #b9b6af;
+  outline: 1px solid #ffffff;
   outline-offset: -2px;
 }
 .browser-tabs > header tab button { min-width: 22px; min-height: 22px; border-radius: 5px; }
-.navigation button:focus-visible { outline: 1px solid #85878b; outline-offset: -2px; }
+.navigation button:focus-visible { outline: 1px solid #6e7070; outline-offset: -2px; }
 
 .start-page {
-  background-color: #191919;
+  background-color: #000000;
 
 }
 entry.start-search {
@@ -77,21 +77,21 @@ entry.start-search {
   font-weight: 400;
   border: 0;
   border-radius: 13px;
-  background: #e7e5df;
-  color: #20201f;
-  caret-color: #b43629;
+  background: #dcd7d2;
+  color: #0e0e0e;
+  caret-color: #c8102e;
   box-shadow: none;
   outline: none;
 }
-entry.start-search:focus-within { background: #f0eee8; outline: none; }
-entry.start-search text placeholder { color: #66645f; }
+entry.start-search:focus-within { background: #e6e2dd; outline: none; }
+entry.start-search text placeholder { color: #6e7070; }
 entry.start-search image.left { margin-right: 12px; -gtk-icon-size: 22px; }
 entry.start-search image.right { margin-left: 12px; -gtk-icon-size: 18px; }
-entry.start-search selection { color: #161615; background: #c7c3ba; }
+entry.start-search selection { color: #000000; background: #b1b3b3; }
 .navigation popover contents {
-  color: #eceae5;
-  background: #272726;
-  border: 1px solid #444340;
+  color: #ffffff;
+  background: #161616;
+  border: 1px solid #333333;
   border-radius: 12px;
   padding: 6px;
 }
@@ -103,7 +103,7 @@ entry.start-search selection { color: #161615; background: #c7c3ba; }
 .navigation button, .browser-tabs > header tab {
   transition: background-color 140ms ease-out, color 100ms ease-out;
 }
-.window-bar button.close-window:hover { background-color: #a83833; }
+.window-bar button.close-window:hover { background-color: #c8102e; }
 @keyframes start-appear {
   from { opacity: 0; transform: translateY(5px); }
   to { opacity: 1; transform: translateY(0); }
@@ -114,25 +114,25 @@ entry.start-search { animation: start-appear 170ms ease-out; }
   background: transparent; border: 0; box-shadow: none;
   border-radius: 5px; transition: background-color 140ms ease-out;
 }
-.browser-tabs > header button:hover { background-color: #383a40; }
-.browser-tabs > header button.close-window:hover { background-color: #a83833; }
+.browser-tabs > header button:hover { background-color: #242424; }
+.browser-tabs > header button.close-window:hover { background-color: #c8102e; }
 .navigation-edge { padding: 6px 0 0; }
 .navigation-grip {
   min-height: 3px; border-radius: 0;
-  background: #636365; box-shadow: none;
+  background: #6e7070; box-shadow: none;
 }
 popover.protection-panel > contents {
-  background: #191919;
-  color: #efefeb;
-  border: 1px solid #393938;
+  background: #000000;
+  color: #ffffff;
+  border: 1px solid #2b2b2b;
   border-radius: 12px;
   padding: 0;
   box-shadow: 0 8px 24px alpha(black, .32);
 }
-.blocker-settings { color: #efefeb; font-size: 13px; }
+.blocker-settings { color: #ffffff; font-size: 13px; }
 .blocker-settings .panel-title { font-size: 22px; }
-.blocker-settings .site-name { color: #a9a7a2; font-size: 12px; }
-.blocker-settings separator { background: #333332; }
+.blocker-settings .site-name { color: #b1b3b3; font-size: 12px; }
+.blocker-settings separator { background: #2b2b2b; }
 .blocker-settings button {
   min-height: 30px;
   padding: 0 12px;
@@ -140,28 +140,28 @@ popover.protection-panel > contents {
   background-image: none;
   border: 1px solid transparent;
   border-radius: 6px;
-  color: #efefeb;
+  color: #ffffff;
   box-shadow: none;
   text-shadow: none;
 }
-.blocker-settings button:hover { background: #30302e; }
-.blocker-settings button:disabled { color: #75736f; }
+.blocker-settings button:hover { background: #1f1f1f; }
+.blocker-settings button:disabled { color: #6e7070; }
 .blocker-settings .blocker-site-choice {
   padding: 3px;
-  border: 1px solid #333332;
+  border: 1px solid #2b2b2b;
   border-radius: 9px;
-  background: #202020;
+  background: #0e0e0e;
 }
-.blocker-settings .blocker-site-choice button { color: #a9a7a2; }
-.blocker-settings .blocker-site-choice button:checked { background: #383836; color: #efefeb; }
-.blocker-settings button.blocker-toggle { min-width: 36px; background: #242424; color: #a9a7a2; }
-.blocker-settings button.blocker-toggle:checked { background: #383836; color: #efefeb; }
-.blocker-settings button.blocker-tool { background: #242424; }
-.blocker-settings button.blocker-tool:hover { background: #30302e; }
-.blocker-settings .blocker-lists > title { padding: 4px 0; color: #c7c4bd; }
-.blocker-settings .blocker-status { color: #c7c4bd; }
-.blocker-settings button.blocker-apply { background: #efede6; color: #191919; min-height: 34px; }
-.blocker-settings button.blocker-apply:hover { background: #fffdf5; color: #191919; }
+.blocker-settings .blocker-site-choice button { color: #b1b3b3; }
+.blocker-settings .blocker-site-choice button:checked { background: #2b2b2b; color: #ffffff; }
+.blocker-settings button.blocker-toggle { min-width: 36px; background: #161616; color: #b1b3b3; }
+.blocker-settings button.blocker-toggle:checked { background: #2b2b2b; color: #ffffff; }
+.blocker-settings button.blocker-tool { background: #161616; }
+.blocker-settings button.blocker-tool:hover { background: #1f1f1f; }
+.blocker-settings .blocker-lists > title { padding: 4px 0; color: #dcd7d2; }
+.blocker-settings .blocker-status { color: #dcd7d2; }
+.blocker-settings button.blocker-apply { background: #dcd7d2; color: #000000; min-height: 34px; }
+.blocker-settings button.blocker-apply:hover { background: #ffffff; color: #000000; }
 
 .browser-tabs > header button.new-tab,
 .browser-tabs > header .window-controls button {
@@ -175,45 +175,45 @@ popover.protection-panel > contents {
 .browser-tabs > header button.new-tab,
 .browser-tabs > header .window-controls button,
 .window-bar .window-controls button {
-  background-image: linear-gradient(to bottom, transparent 12%, alpha(#191919, .18) 38%, alpha(#191919, .70) 72%, #191919 100%);
+  background-image: linear-gradient(to bottom, transparent 12%, alpha(#000000, .18) 38%, alpha(#000000, .70) 72%, #000000 100%);
 }
 .browser-tabs > header button.new-tab:hover,
 .browser-tabs > header .window-controls button:hover,
-.window-bar .window-controls button:hover { background-color: #303134; }
+.window-bar .window-controls button:hover { background-color: #1f1f1f; }
 .browser-tabs > header .window-controls button.close-window:hover,
-.window-bar .window-controls button.close-window:hover { background-color: #823933; }
+.window-bar .window-controls button.close-window:hover { background-color: #8c0b20; }
 
 .browser-tabs > header .window-controls button.maximize-window:hover,
 .window-bar .window-controls button.maximize-window:hover {
-  background-color: #33465e;
-  background-image: linear-gradient(to bottom, transparent 12%, alpha(#33465e, .55) 38%, alpha(#33465e, .85) 72%, #33465e 100%);
+  background-color: #002f6c;
+  background-image: linear-gradient(to bottom, transparent 12%, alpha(#002f6c, .55) 38%, alpha(#002f6c, .85) 72%, #002f6c 100%);
 }
 
 .nothing-window button:focus-visible,
 popover.protection-panel button:focus-visible,
 popover.protection-panel expander > title:focus-visible,
 .navigation popover button:focus-visible {
-  outline: 1px solid #b9b6af;
+  outline: 1px solid #ffffff;
   outline-offset: -2px;
   box-shadow: none;
 }
 
-.preferences-tab { background: #191919; color: #efefeb; }
+.preferences-tab { background: #000000; color: #ffffff; }
 .browser-preferences { min-width: 400px; font-size: 13px; }
 .preferences-title { font-size: 32px; }
-.browser-preferences separator { color: #333332; background: #333332; }
+.browser-preferences separator { color: #2b2b2b; background: #2b2b2b; }
 .preferences-engines {
   padding: 3px;
-  border: 1px solid #333332;
+  border: 1px solid #2b2b2b;
   border-radius: 9px;
-  background: #202020;
+  background: #0e0e0e;
 }
 .browser-preferences .preferences-engines button,
 .browser-preferences .preferences-save,
 .browser-preferences .preferences-address {
   background: transparent;
   background-image: none;
-  color: #efefeb;
+  color: #ffffff;
   border: 1px solid transparent;
   border-radius: 6px;
   box-shadow: none;
@@ -222,24 +222,24 @@ popover.protection-panel expander > title:focus-visible,
   min-height: 30px;
   padding: 0 12px;
 }
-.browser-preferences .preferences-engines button { color: #a9a7a2; }
-.browser-preferences .preferences-engines button:hover { color: #efefeb; }
-.browser-preferences .preferences-engines button:checked { background: transparent; color: #efefeb; }
+.browser-preferences .preferences-engines button { color: #b1b3b3; }
+.browser-preferences .preferences-engines button:hover { color: #ffffff; }
+.browser-preferences .preferences-engines button:checked { background: transparent; color: #ffffff; }
 .browser-preferences .preferences-address {
   min-height: 36px;
-  background: #242424;
-  border-color: #393938;
+  background: #161616;
+  border-color: #2b2b2b;
 }
-.browser-preferences .preferences-address selection { background: #d7d2c7; color: #191919; }
-.browser-preferences .preferences-save { background: #efede6; color: #191919; min-height: 34px; }
-.browser-preferences .preferences-save:hover { background: #fffdf5; color: #191919; }
+.browser-preferences .preferences-address selection { background: #dcd7d2; color: #000000; }
+.browser-preferences .preferences-save { background: #dcd7d2; color: #000000; min-height: 34px; }
+.browser-preferences .preferences-save:hover { background: #ffffff; color: #000000; }
 .browser-preferences .preferences-address:focus-within,
 .browser-preferences.preferences-keyboard .preferences-engines button:focus-visible,
-.browser-preferences .preferences-save:focus-visible { border-color: #a7a299; }
-.browser-preferences .dim-label { color: #a9a7a2; }
+.browser-preferences .preferences-save:focus-visible { border-color: #b1b3b3; }
+.browser-preferences .dim-label { color: #b1b3b3; }
 
-.browser-preferences .preferences-save:disabled { background: #292929; color: #83817e; border-color: transparent; }
-.browser-preferences .preferences-error { color: #efa5a0; }
+.browser-preferences .preferences-save:disabled { background: #161616; color: #6e7070; border-color: transparent; }
+.browser-preferences .preferences-error { color: #d71920; }
 
 
 .page-navigation menubutton > button,
@@ -253,29 +253,29 @@ popover.protection-panel expander > title:focus-visible,
 .find-bar {
   padding: 4px 4px 4px 6px;
   border-radius: 10px;
-  background: #191919;
-  color: #efefeb;
+  background: #000000;
+  color: #ffffff;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
 }
 .find-bar entry {
   min-height: 28px;
   border-radius: 7px;
-  border: 1px solid #333332;
-  background: #252525;
-  color: #ededee;
-  caret-color: #ededee;
+  border: 1px solid #2b2b2b;
+  background: #161616;
+  color: #ffffff;
+  caret-color: #ffffff;
   box-shadow: none;
 }
-.find-bar entry:focus-within { outline: none; border-color: #858991; }
+.find-bar entry:focus-within { outline: none; border-color: #6e7070; }
 .find-bar button { min-width: 28px; min-height: 28px; padding: 0; border-radius: 6px; }
-.find-bar button:hover { background: #383a40; }
-.find-status { color: #a9a7a2; font-size: 12px; margin: 0 4px; font-family: "Geist Mono", monospace; }
-.find-status.find-miss { color: #e0796f; }
+.find-bar button:hover { background: #242424; }
+.find-status { color: #b1b3b3; font-size: 12px; margin: 0 4px; font-family: "Geist Mono", monospace; }
+.find-status.find-miss { color: #d71920; }
 .zoom-badge {
   padding: 4px 12px;
   border-radius: 999px;
-  background: rgba(25, 25, 25, 0.92);
-  color: #efefeb;
+  background: rgba(0, 0, 0, 0.92);
+  color: #ffffff;
   font-family: "Geist Mono", monospace;
   font-size: 13px;
   font-weight: 500;
@@ -292,12 +292,12 @@ window.compositor-glass.dock-outside {
   border-radius: 0;
 }
 window.nothing-window.dock-outside .browser-card {
-  background: #1a1b1e;
+  background: #000000;
   border-radius: 9px;
   box-shadow: inset 0 0 0 1px alpha(white, 0.06);
 }
 window.compositor-glass.dock-outside .browser-card {
-  background: rgba(22, 22, 24, .44);
+  background: rgba(0, 0, 0, .44);
   backdrop-filter: blur(18px);
 }
 .navigation-dock headerbar.navigation {
@@ -316,7 +316,7 @@ window.compositor-glass.dock-outside .browser-card {
 .navigation-dock.outside .navigation-grip { opacity: 0; }
 .navigation-dock.outside .navigation-edge { padding-top: 0; min-height: 4px; }
 .navigation-dock.outside headerbar.navigation { min-height: 36px; padding: 0 4px; }
-.navigation-dock.pinned .navigation-grip { background: #b9b6af; }
+.navigation-dock.pinned .navigation-grip { background: #ffffff; }
 
 @keyframes dock-rise-a {
   from { opacity: 0; transform: translateY(16px) scale(0.94); }
@@ -358,16 +358,16 @@ window.compositor-glass.dock-outside .browser-card {
   border-radius: 8px;
   background: transparent;
   box-shadow: none;
-  color: #a9a7a2;
+  color: #b1b3b3;
   transition: color 160ms ease-out;
 }
-.preferences-sidebar button.preferences-category:hover { color: #efefeb; background: alpha(white, 0.03); }
-.preferences-sidebar button.preferences-category:checked { color: #efefeb; background: transparent; }
+.preferences-sidebar button.preferences-category:hover { color: #ffffff; background: alpha(white, 0.03); }
+.preferences-sidebar button.preferences-category:checked { color: #ffffff; background: transparent; }
 .browser-preferences.preferences-keyboard .preferences-sidebar button.preferences-category:focus-visible {
-  outline: 1px solid #a7a299;
+  outline: 1px solid #b1b3b3;
   outline-offset: -2px;
 }
-.browser-preferences > separator { background: #2a2a29; min-width: 1px; }
+.browser-preferences > separator { background: #1f1f1f; min-width: 1px; }
 .preferences-heading { font-size: 25px; }
 @keyframes heading-in-a {
   from { opacity: 0; transform: translateY(6px); }
@@ -386,35 +386,35 @@ window.compositor-glass.dock-outside .browser-card {
 .preferences-page.page-in-a { animation: page-in-a 160ms ease-out; }
 .preferences-page.page-in-b { animation: page-in-b 160ms ease-out; }
 
-.preferences-group { color: #a9a7a2; font-size: 12px; font-weight: 600; margin-top: 4px; }
+.preferences-group { color: #b1b3b3; font-size: 12px; font-weight: 600; margin-top: 4px; }
 .preferences-shortcuts {
-  border: 1px solid #2f2f2e;
+  border: 1px solid #1f1f1f;
   border-radius: 10px;
-  background: #1d1d1d;
+  background: #0e0e0e;
 }
-.shortcut-row { min-height: 40px; padding: 0 8px 0 14px; border-bottom: 1px solid #2a2a29; }
+.shortcut-row { min-height: 40px; padding: 0 8px 0 14px; border-bottom: 1px solid #1f1f1f; }
 .preferences-shortcuts > .shortcut-row:last-child { border-bottom: 0; }
 .browser-preferences button.shortcut-key {
   min-height: 26px;
   min-width: 90px;
   padding: 0 10px;
-  border: 1px solid #3a3a39;
+  border: 1px solid #2b2b2b;
   border-radius: 7px;
-  background: #262626;
-  color: #e4e5e7;
+  background: #161616;
+  color: #ffffff;
   box-shadow: none;
   font-family: "Geist Mono", monospace;
   font-size: 12px;
   transition: background-color 160ms ease-out, border-color 160ms ease-out, color 160ms ease-out;
 }
-.browser-preferences button.shortcut-key:hover { background: #303030; }
+.browser-preferences button.shortcut-key:hover { background: #1f1f1f; }
 @keyframes shortcut-listen {
-  from { border-color: #858991; }
-  to { border-color: #d9d6cf; }
+  from { border-color: #6e7070; }
+  to { border-color: #dcd7d2; }
 }
 .browser-preferences button.shortcut-key.capturing {
-  background: #efede6;
-  color: #191919;
+  background: #dcd7d2;
+  color: #000000;
   animation: shortcut-listen 700ms ease-in-out infinite alternate;
 }
 .browser-preferences button.shortcut-reset {
@@ -423,29 +423,29 @@ window.compositor-glass.dock-outside .browser-card {
   border: 0;
   background: transparent;
   box-shadow: none;
-  color: #a9a7a2;
+  color: #b1b3b3;
   font-size: 12px;
 }
-.browser-preferences button.shortcut-reset:hover { color: #efefeb; background: #2c2c2b; }
-.shortcut-status { color: #a9a7a2; font-size: 12px; }
+.browser-preferences button.shortcut-reset:hover { color: #ffffff; background: #1f1f1f; }
+.shortcut-status { color: #b1b3b3; font-size: 12px; }
 
 /* Drop-down lists in Settings, drawn by Nothing instead of GTK's default. */
 .browser-preferences menubutton.nothing-dropdown > button {
   min-height: 32px;
   padding: 0 8px 0 12px;
   border-radius: 8px;
-  border: 1px solid #333332;
-  background: #202020;
+  border: 1px solid #2b2b2b;
+  background: #0e0e0e;
   background-image: none;
-  color: #efefeb;
+  color: #ffffff;
   box-shadow: none;
   text-shadow: none;
   outline: none;
   transition: background-color 140ms ease-out, border-color 140ms ease-out;
 }
-.browser-preferences menubutton.nothing-dropdown > button:hover { background: #262626; border-color: #3d3d3c; }
-.browser-preferences menubutton.nothing-dropdown > button:checked { background: #262626; border-color: #858991; }
-.browser-preferences.preferences-keyboard menubutton.nothing-dropdown > button:focus-visible { border-color: #a7a299; }
+.browser-preferences menubutton.nothing-dropdown > button:hover { background: #161616; border-color: #333333; }
+.browser-preferences menubutton.nothing-dropdown > button:checked { background: #161616; border-color: #6e7070; }
+.browser-preferences.preferences-keyboard menubutton.nothing-dropdown > button:focus-visible { border-color: #b1b3b3; }
 menubutton.nothing-dropdown .dropdown-chevron {
   transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -456,12 +456,12 @@ popover.nothing-menu > contents {
   min-width: 168px;
   padding: 4px;
   border-radius: 12px;
-  border: 1px solid #333332;
-  background: #1f1f1f;
+  border: 1px solid #2b2b2b;
+  background: #0e0e0e;
   box-shadow: 0 10px 28px alpha(black, 0.5);
 }
 window.compositor-glass popover.nothing-menu {
-  background: rgba(22, 22, 24, .44);
+  background: rgba(0, 0, 0, .44);
   backdrop-filter: blur(18px);
   border-radius: 12px;
 }
@@ -486,13 +486,13 @@ popover.nothing-menu button.menu-row {
   box-shadow: none;
   text-shadow: none;
   outline: none;
-  color: #c9c7c1;
+  color: #dcd7d2;
   transition: background-color 120ms ease-out, color 120ms ease-out;
 }
-popover.nothing-menu button.menu-row:hover { background: #2c2c2b; color: #efefeb; }
-popover.nothing-menu button.menu-row:active { background: #343433; }
-popover.nothing-menu button.menu-row.selected { color: #efefeb; }
-popover.nothing-menu button.menu-row:focus-visible { background: #2c2c2b; }
+popover.nothing-menu button.menu-row:hover { background: #1f1f1f; color: #ffffff; }
+popover.nothing-menu button.menu-row:active { background: #2b2b2b; }
+popover.nothing-menu button.menu-row.selected { color: #ffffff; }
+popover.nothing-menu button.menu-row:focus-visible { background: #1f1f1f; }
 
 /* Window controls and the new-tab button sit against the top edge of the
    window, so their hover fill meets it square instead of rounding away. */
@@ -508,13 +508,13 @@ popover.nothing-menu button.menu-row:focus-visible { background: #2c2c2b; }
   min-width: 300px;
   padding: 14px 14px 12px;
   border-radius: 12px;
-  border: 1px solid #333332;
-  background: #1f1f1f;
-  color: #efefeb;
+  border: 1px solid #2b2b2b;
+  background: #0e0e0e;
+  color: #ffffff;
   box-shadow: 0 10px 28px alpha(black, 0.5);
 }
 window.compositor-glass .permission-prompt {
-  background: rgba(22, 22, 24, .72);
+  background: rgba(0, 0, 0, .72);
   backdrop-filter: blur(18px);
 }
 .permission-message { font-size: 17px; }
@@ -522,25 +522,25 @@ window.compositor-glass .permission-prompt {
   min-height: 30px;
   padding: 0 14px;
   border-radius: 8px;
-  border: 1px solid #3a3a39;
-  background: #262626;
+  border: 1px solid #2b2b2b;
+  background: #161616;
   background-image: none;
-  color: #efefeb;
+  color: #ffffff;
   box-shadow: none;
   text-shadow: none;
   transition: background-color 120ms ease-out;
 }
-.permission-prompt button:hover { background: #303030; }
-.permission-prompt button.permission-allow { background: #efede6; border-color: #efede6; color: #191919; }
-.permission-prompt button.permission-allow:hover { background: #fffdf5; }
+.permission-prompt button:hover { background: #1f1f1f; }
+.permission-prompt button.permission-allow { background: #dcd7d2; border-color: #dcd7d2; color: #000000; }
+.permission-prompt button.permission-allow:hover { background: #ffffff; }
 
 /* Downloads panel, pulled out of the download line. */
-.downloads-panel { padding: 12px 12px 10px; color: #efefeb; }
+.downloads-panel { padding: 12px 12px 10px; color: #ffffff; }
 .downloads-heading { font-size: 18px; }
 .download-row { padding: 8px 4px 8px 6px; border-radius: 8px; transition: background-color 120ms ease-out; }
 .download-row:hover { background: alpha(white, 0.04); }
 .download-title { font-size: 13px; }
-.download-status { color: #a9a7a2; font-size: 12px; font-feature-settings: "tnum"; }
+.download-status { color: #b1b3b3; font-size: 12px; font-feature-settings: "tnum"; }
 .downloads-panel button.download-action {
   min-height: 26px;
   min-width: 26px;
@@ -551,14 +551,14 @@ window.compositor-glass .permission-prompt {
   background-image: none;
   box-shadow: none;
   text-shadow: none;
-  color: #c9c7c1;
+  color: #dcd7d2;
   font-size: 12px;
   transition: background-color 120ms ease-out, color 120ms ease-out;
 }
-.downloads-panel button.download-action:hover { background: #2c2c2b; color: #efefeb; }
+.downloads-panel button.download-action:hover { background: #1f1f1f; color: #ffffff; }
 
 /* Speed graph of a running download. */
-.download-graph-speed { font-family: "Geist Mono", monospace; font-size: 12px; font-weight: 500; color: #efefeb; }
+.download-graph-speed { font-family: "Geist Mono", monospace; font-size: 12px; font-weight: 500; color: #ffffff; }
 .download-row { min-height: 0; }
 
 /* Headings use Old Standard TT, after the serif headlines of Nothing OS 5. */

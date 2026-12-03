@@ -101,9 +101,9 @@ mod imp {
                 .root()
                 .is_some_and(|root| root.has_css_class("compositor-glass"));
             let background = if glass {
-                gdk::RGBA::new(22. / 255., 22. / 255., 24. / 255., 0.62)
+                gdk::RGBA::new(0., 0., 0., 0.62)
             } else {
-                gdk::RGBA::new(25. / 255., 25. / 255., 25. / 255., 1.)
+                gdk::RGBA::new(0., 0., 0., 1.)
             };
             snapshot.append_outset_shadow(
                 &shape,

@@ -122,13 +122,13 @@ pub fn fallback_page(insecure: &url::Url, reason: &str) -> String {
 <html><head><meta charset="utf-8"><meta name="color-scheme" content="dark">
 <title>Secure connection unavailable</title>
 <style>
-body {{ margin: 0; min-height: 100vh; display: grid; place-items: center; background: #1a1b1e; color: #e4e5e7; font: 15px/1.5 system-ui, sans-serif; }}
+body {{ margin: 0; min-height: 100vh; display: grid; place-items: center; background: #000000; color: #ffffff; font: 15px/1.5 "Geist", system-ui, sans-serif; }}
 main {{ max-width: 34rem; padding: 2rem; }}
-h1 {{ font-size: 1.4rem; font-weight: 600; margin: 0 0 .75rem; }}
-p {{ color: #a9a7a2; margin: 0 0 1rem; }}
-code {{ color: #e4e5e7; }}
-a {{ display: inline-block; margin-top: .5rem; padding: .45rem .9rem; border-radius: 8px; background: #383a40; color: #efefeb; text-decoration: none; }}
-a:hover {{ background: #45474e; }}
+h1 {{ font-size: 1.4rem; font-weight: 600; margin: 0 0 .75rem; color: #ffc700; }}
+p {{ color: #b1b3b3; margin: 0 0 1rem; }}
+code {{ color: #ffffff; }}
+a {{ display: inline-block; margin-top: .5rem; padding: .45rem .9rem; border-radius: 8px; background: #1f1f1f; color: #ffffff; text-decoration: none; }}
+a:hover {{ background: #2b2b2b; }}
 </style></head>
 <body><main>
 <h1>Secure connection unavailable</h1>
