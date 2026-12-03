@@ -1061,20 +1061,15 @@ pub fn install(session: &NetworkSession, strip: &gtk::Overlay) -> Rc<Downloads> 
         let now = Instant::now();
         let state = painter.borrow();
         let (width, height) = (f64::from(width), f64::from(height));
-        // Inside the dock the bar follows its rounded outline, fading out
-        // down the sides.
+        // Inside the dock the bar runs around its whole outline.
         let in_dock = area.has_css_class("in-dock");
         let band = if in_dock {
             crate::chrome::clip_to_dock_edge(cr, width, height);
-            cr.push_group();
             height
         } else {
             BAR_HEIGHT
         };
         draw_bar(cr, width, height, band, &state, now, state.alpha(now));
-        if in_dock {
-            crate::chrome::fade_dock_ends(cr, height);
-        }
     });
 
     let heading = gtk::Label::new(Some("Downloads"));

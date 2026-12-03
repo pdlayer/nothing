@@ -62,6 +62,8 @@ impl Settings {
 pub struct Filters {
     pub base: Option<UserContentFilter>,
     pub cosmetic: Vec<webkit6::UserStyleSheet>,
+    /// Strip YouTube's ads, which the network filters cannot reach.
+    pub youtube: bool,
 }
 
 impl Filters {
@@ -71,6 +73,9 @@ impl Filters {
         }
         if let Some(filter) = &self.base {
             manager.add_filter(filter);
+        }
+        if self.youtube {
+            crate::youtube::attach(manager);
         }
     }
 }
@@ -172,5 +177,8 @@ pub async fn load(settings: &Settings, extra: &[String]) -> Result<Filters> {
     Ok(Filters {
         base: Some(base),
         cosmetic: cosmetic(settings),
+        youtube: !crate::youtube::HOSTS
+            .iter()
+            .any(|host| settings.exceptions.contains(*host)),
     })
 }

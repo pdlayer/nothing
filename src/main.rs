@@ -22,6 +22,7 @@ mod text_effect;
 mod theme;
 mod web_store;
 mod worker_host;
+mod youtube;
 mod zoom;
 use anyhow::{Context, Result, bail};
 use chrome::Icon;
@@ -901,6 +902,7 @@ impl Browser {
         let idx = self.pages.append_page(tab, Some(&heading));
         self.pages.page(tab).set_tab_expand(false);
         self.pages.set_tab_reorderable(tab, true);
+        self.pages.set_tab_detachable(tab, true);
         self.pages.set_current_page(Some(idx));
         if self.pages.current_page() == Some(idx) {
             heading.add_css_class("active-tab");
@@ -931,6 +933,7 @@ impl Browser {
                 .vexpand(true)
                 .build();
             manager.register_script_message_handler("nothingStore", Some(web_store::WORLD));
+            chrome::follow_page_fullscreen(&view, &self.pages);
             let page = view.downgrade();
             let owner = Rc::downgrade(self);
             manager.connect_script_message_received(Some("nothingStore"), move |_, _| {
@@ -1112,6 +1115,52 @@ impl Browser {
         } else {
             view.load_uri(uri);
         }
+    }
+    /// Dropping a tab outside the window opens its page in a new browser
+    /// window and closes the tab here. Each window is its own process, so
+    /// the page is reopened from its address there. Settings stay put.
+    fn enable_tab_detach(self: &Rc<Self>) {
+        self.pages.set_group_name(Some("nothing-tabs"));
+        let owner = Rc::downgrade(self);
+        self.pages.connect_create_window(move |_, page| {
+            if page.has_css_class("preferences-tab") {
+                return None;
+            }
+            let uri = page
+                .first_child()
+                .and_downcast::<WebView>()
+                .and_then(|view| view.uri())
+                .filter(|uri| !uri.is_empty() && uri != "about:blank");
+            let mut command = std::process::Command::new(std::env::current_exe().ok()?);
+            if let Some(uri) = &uri {
+                command.arg(uri.as_str());
+            }
+            match command.spawn() {
+                Ok(mut child) => {
+                    std::thread::spawn(move || {
+                        let _ = child.wait();
+                    });
+                }
+                Err(error) => {
+                    eprintln!("Could not open a new window: {error}");
+                    return None;
+                }
+            }
+            // The drag is still finishing; close the tab once it has.
+            let page = page.clone();
+            let owner = owner.clone();
+            gtk::glib::idle_add_local_once(move || {
+                if let Some(owner) = owner.upgrade()
+                    && let Some(index) = owner.pages.page_num(&page)
+                {
+                    owner.pages.remove_page(Some(index));
+                    if owner.pages.n_pages() == 0 {
+                        owner.new_tab();
+                    }
+                }
+            });
+            None
+        });
     }
     fn close(&self) {
         if let Some(tab) = self
@@ -1533,6 +1582,7 @@ fn main() -> Result<()> {
         permissions::install_notification_permissions();
         prefs.cookies.apply(&browsing_session());
         b.refresh_https(None);
+        b.enable_tab_detach();
         let panel = gtk::Revealer::builder()
             .transition_type(gtk::RevealerTransitionType::SlideUp)
             .transition_duration(160)

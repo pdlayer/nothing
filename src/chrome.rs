@@ -272,15 +272,14 @@ pub fn fill_feathered(
     }
 }
 
-/// Restricts drawing to a thin band that runs along the dock's top edge and
-/// bends down with its rounded corners, ending halfway down the sides.
-/// Indicators inside the dock fill full-height rectangles through this clip,
-/// so a progress line follows the dock's outline instead of being cut off
-/// at the corners.
+/// Restricts drawing to a thin ring along the dock's whole outline. Lines
+/// inside the dock fill rectangles that grow from the left (or from the
+/// middle) across the full dock height through this clip, so a line runs
+/// along the top and the bottom edge at once, comes out of the rounded side
+/// it starts from and closes the ring when it reaches the other side: it
+/// has no loose ends halfway down the sides.
 pub fn clip_to_dock_edge(cr: &gtk::cairo::Context, width: f64, height: f64) {
     let radius = DOCK_RADIUS.min(height / 2.);
-    cr.rectangle(0., 0., width, height / 2.);
-    cr.clip();
     cr.set_fill_rule(gtk::cairo::FillRule::EvenOdd);
     rounded_path(cr, 0., 0., width, height, radius);
     rounded_path(
@@ -293,25 +292,6 @@ pub fn clip_to_dock_edge(cr: &gtk::cairo::Context, width: f64, height: f64) {
     );
     cr.clip();
     cr.set_fill_rule(gtk::cairo::FillRule::Winding);
-}
-
-/// Finishes a line drawn after `clip_to_dock_edge` and `cr.push_group()`:
-/// the parts that bend down the dock's sides fade out towards their ends,
-/// so the line seems to come out of the outline instead of being cut off
-/// halfway down each side. The top edge stays at full strength.
-pub fn fade_dock_ends(cr: &gtk::cairo::Context, height: f64) {
-    if cr.pop_group_to_source().is_err() {
-        return;
-    }
-    let bottom = (height / 2.).max(DOCK_LINE + 1.);
-    let mask = gtk::cairo::LinearGradient::new(0., 0., 0., bottom);
-    let start = DOCK_LINE / bottom;
-    for t in [0., 0.2, 0.4, 0.6, 0.8, 1.] {
-        let ease = 1. - t * t * (3. - 2. * t);
-        mask.add_color_stop_rgba(start + (1. - start) * t, 0., 0., 0., ease);
-    }
-    mask.add_color_stop_rgba(0., 0., 0., 0., 1.);
-    let _ = cr.mask(&mask);
 }
 
 /// Moves an indicator line between the strip along the page edge and the
@@ -363,11 +343,9 @@ pub fn save_strip(panel: &gtk::Revealer) -> (gtk::DrawingArea, std::rc::Rc<dyn F
             // centred on the dock and bends with both corners. Both ends move,
             // so both are soft.
             clip_to_dock_edge(cr, width, height);
-            cr.push_group();
             let fade = FEATHER.min((width - filled) / 2.);
             let left = (width - filled) / 2.;
             fill_feathered(cr, left, left + filled, 0., height, colour, fade, fade);
-            fade_dock_ends(cr, height);
         } else {
             // Anchored at the right; the moving left end is soft.
             let fade = FEATHER.min(width - filled);
@@ -1083,4 +1061,63 @@ pub fn install_resize_edges(window: &gtk::ApplicationWindow) {
         }
     });
     window.add_controller(press);
+}
+
+/// First descendant of `widget` (or `widget` itself) with the CSS class.
+pub fn find_by_class(widget: &gtk::Widget, class: &str) -> Option<gtk::Widget> {
+    if widget.has_css_class(class) {
+        return Some(widget.clone());
+    }
+    let mut child = widget.first_child();
+    while let Some(current) = child {
+        if let Some(found) = find_by_class(&current, class) {
+            return Some(found);
+        }
+        child = current.next_sibling();
+    }
+    None
+}
+
+/// Full-screen video: when a page asks for full screen (a video player's
+/// full-screen button, F on YouTube), the window goes full screen and the
+/// tab strip and the dock step aside, so only the page is left. Leaving
+/// restores them, and returns the window to its previous state only if the
+/// page was what made it full screen.
+pub fn follow_page_fullscreen(view: &webkit6::WebView, pages: &gtk::Notebook) {
+    use webkit6::prelude::*;
+    let was_fullscreen = std::rc::Rc::new(std::cell::Cell::new(false));
+    let pages_in = pages.downgrade();
+    let before = was_fullscreen.clone();
+    view.connect_enter_fullscreen(move |view| {
+        let Some(window) = view.root().and_downcast::<gtk::Window>() else {
+            return false;
+        };
+        before.set(window.is_fullscreen());
+        window.add_css_class("page-fullscreen");
+        if let Some(pages) = pages_in.upgrade() {
+            pages.set_show_tabs(false);
+        }
+        if let Some(dock) = find_by_class(window.upcast_ref(), "navigation-dock") {
+            dock.set_visible(false);
+        }
+        window.fullscreen();
+        false
+    });
+    let pages_out = pages.downgrade();
+    view.connect_leave_fullscreen(move |view| {
+        let Some(window) = view.root().and_downcast::<gtk::Window>() else {
+            return false;
+        };
+        window.remove_css_class("page-fullscreen");
+        if let Some(pages) = pages_out.upgrade() {
+            pages.set_show_tabs(true);
+        }
+        if let Some(dock) = find_by_class(window.upcast_ref(), "navigation-dock") {
+            dock.set_visible(true);
+        }
+        if !was_fullscreen.get() {
+            window.unfullscreen();
+        }
+        false
+    });
 }
