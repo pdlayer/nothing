@@ -10,25 +10,45 @@ use serde_json::json;
 use std::{collections::BTreeSet, net::IpAddr};
 use webkit6::{UserContentFilter, UserContentFilterStore};
 
-/// Plain HTTP addresses that are never upgraded.
-const LOCAL: [&str; 11] = [
-    r"^http://localhost[:/]",
-    r"^http://[^/]*\.localhost[:/]",
-    r"^http://[^/]*\.local[:/]",
-    r"^http://127\.",
-    r"^http://\[::1\]",
-    r"^http://10\.",
-    r"^http://192\.168\.",
-    r"^http://169\.254\.",
-    r"^http://172\.1[6-9]\.",
-    r"^http://172\.2[0-9]\.",
-    r"^http://172\.3[01]\.",
+/// What may follow a host in a normalised URL: an optional port, then the
+/// path, which always starts with `/`. Requiring it stops a rule for
+/// `10.` or `example.com` from matching `10.attacker.com` or
+/// `example.com:x@evil.com`, where the real host is something else.
+const HOST_END: &str = r"(:[0-9]+)?/";
+
+/// Plain HTTP hosts that are never upgraded, as patterns for a complete host.
+const LOCAL: [&str; 13] = [
+    r"localhost",
+    r"[a-z0-9.-]*\.localhost",
+    r"[a-z0-9.-]*\.local",
+    r"127\.[0-9]+\.[0-9]+\.[0-9]+",
+    r"10\.[0-9]+\.[0-9]+\.[0-9]+",
+    r"192\.168\.[0-9]+\.[0-9]+",
+    r"169\.254\.[0-9]+\.[0-9]+",
+    r"172\.1[6-9]\.[0-9]+\.[0-9]+",
+    r"172\.2[0-9]\.[0-9]+\.[0-9]+",
+    r"172\.3[01]\.[0-9]+\.[0-9]+",
+    r"\[::1\]",
+    r"\[f[cd][0-9a-f]*:[0-9a-f:]*\]",
+    r"\[fe[89ab][0-9a-f]*:[0-9a-f:]*\]",
 ];
 
+/// Escapes a host for use in a content rule pattern.
 fn escaped(host: &str) -> String {
-    host.replace('.', r"\.")
-        .replace('[', r"\[")
-        .replace(']', r"\]")
+    let mut pattern = String::with_capacity(host.len());
+    for character in host.chars() {
+        if !character.is_ascii_alphanumeric() && !matches!(character, '-' | ':') {
+            pattern.push('\\');
+        }
+        pattern.push(character);
+    }
+    pattern
+}
+
+/// A pattern matching plain HTTP URLs whose host is exactly `host`: no
+/// user name or password before it, and only a port or the path after it.
+fn host_filter(host: &str) -> String {
+    format!("^http://{host}{HOST_END}")
 }
 
 pub fn rules(exceptions: &BTreeSet<String>) -> String {
@@ -36,10 +56,8 @@ pub fn rules(exceptions: &BTreeSet<String>) -> String {
         "trigger": {"url-filter": "^http://"},
         "action": {"type": "make-https"}
     })];
-    let allowed = exceptions
-        .iter()
-        .map(|host| format!("^http://{}[:/]", escaped(host)));
-    for filter in LOCAL.iter().map(|filter| filter.to_string()).chain(allowed) {
+    let allowed = exceptions.iter().map(|host| host_filter(&escaped(host)));
+    for filter in LOCAL.iter().map(|host| host_filter(host)).chain(allowed) {
         rules.push(json!({
             "trigger": {"url-filter": filter},
             "action": {"type": "ignore-previous-rules"}
@@ -145,7 +163,7 @@ mod tests {
         assert_eq!(rules[0]["action"]["type"], "make-https");
         assert_eq!(
             rules.last().unwrap()["trigger"]["url-filter"],
-            r"^http://neverssl\.com[:/]"
+            r"^http://neverssl\.com(:[0-9]+)?/"
         );
     }
 

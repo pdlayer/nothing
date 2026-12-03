@@ -143,19 +143,40 @@ fn mix(a: (f64, f64, f64), b: (f64, f64, f64), t: f64) -> (f64, f64, f64) {
     )
 }
 
+/// The XDG download folder, or `~/Downloads`. Never the current directory,
+/// which could be anywhere the browser was started from.
 fn download_dir() -> PathBuf {
     glib::user_special_dir(glib::UserDirectory::Downloads)
-        .filter(|path| path.is_dir())
-        .or_else(|| std::env::var_os("HOME").map(PathBuf::from))
-        .unwrap_or_else(|| PathBuf::from("."))
+        .filter(|path| path.is_absolute() && path.is_dir())
+        .unwrap_or_else(|| {
+            let fallback = glib::home_dir().join("Downloads");
+            if let Err(error) = std::fs::create_dir_all(&fallback) {
+                eprintln!("Could not create {}: {error}", fallback.display());
+            }
+            fallback
+        })
 }
 
-fn unique_path(dir: &Path, suggested: &str) -> PathBuf {
+/// A file name that is safe to create in the download folder: only the last
+/// path component, with no leading dots, so a site cannot drop a hidden file
+/// such as `.bashrc` or `.profile`.
+fn safe_name(suggested: &str) -> String {
     let name = Path::new(suggested)
         .file_name()
         .and_then(|name| name.to_str())
-        .filter(|name| !name.trim_matches('.').is_empty())
-        .unwrap_or("download");
+        .unwrap_or_default()
+        .trim_start_matches('.')
+        .trim();
+    if name.is_empty() {
+        "download".to_owned()
+    } else {
+        name.to_owned()
+    }
+}
+
+fn unique_path(dir: &Path, suggested: &str) -> PathBuf {
+    let name = safe_name(suggested);
+    let name = name.as_str();
     let candidate = dir.join(name);
     if !candidate.exists() {
         return candidate;
@@ -469,4 +490,19 @@ fn draw_bar(
     cr.set_source_rgba(color.0, color.1, color.2, alpha);
     cr.rectangle(fill_left, height - band, fill_right - fill_left, band);
     let _ = cr.fill();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn names_cannot_be_hidden_or_escape() {
+        assert_eq!(safe_name(".bashrc"), "bashrc");
+        assert_eq!(safe_name("..profile"), "profile");
+        assert_eq!(safe_name("../../.ssh/authorized_keys"), "authorized_keys");
+        assert_eq!(safe_name("..."), "download");
+        assert_eq!(safe_name(""), "download");
+        assert_eq!(safe_name("report.pdf"), "report.pdf");
+    }
 }

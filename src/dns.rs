@@ -271,14 +271,20 @@ fn proxy() -> Result<&'static Proxy> {
                 return;
             }
         };
+        let slots_left = Arc::new(tokio::sync::Semaphore::new(MAX_CONNECTIONS));
         loop {
             let Ok((client, _)) = listener.accept().await else {
+                continue;
+            };
+            // Past the limit, new connections are closed at once.
+            let Ok(permit) = slots_left.clone().try_acquire_owned() else {
                 continue;
             };
             let credentials = credentials.clone();
             let resolver = slots.subscribe();
             tokio::spawn(async move {
                 let _ = serve(client, &credentials, resolver).await;
+                drop(permit);
             });
         }
     });
@@ -317,16 +323,67 @@ async fn lookup(mut resolver: watch::Receiver<Slot>, name: &str) -> Result<Vec<I
     Ok(answer.iter().collect())
 }
 
+/// Most proxy connections open at once. WebKit keeps far fewer than this.
+const MAX_CONNECTIONS: usize = 512;
+/// Time a client has to finish the SOCKS handshake, including the DNS
+/// lookup and connecting to the site.
+const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(20);
+
+/// Addresses a public host name must not resolve to. Refusing them stops DNS
+/// rebinding: a page on a public name whose DNS later points it at this
+/// computer or the local network. Local names (`localhost`, `*.local`) and
+/// private IP addresses typed directly do not go through this check.
+fn is_internal(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(v4) => {
+            v4.is_loopback()
+                || v4.is_private()
+                || v4.is_link_local()
+                || v4.is_unspecified()
+                || v4.is_broadcast()
+                || v4.octets()[0] == 0
+                || (v4.octets()[0] == 100 && (v4.octets()[1] & 0xc0) == 64)
+        }
+        IpAddr::V6(v6) => {
+            if let Some(v4) = v6.to_ipv4_mapped() {
+                return is_internal(IpAddr::V4(v4));
+            }
+            let first = v6.segments()[0];
+            v6.is_loopback()
+                || v6.is_unspecified()
+                || (first & 0xfe00) == 0xfc00
+                || (first & 0xffc0) == 0xfe80
+        }
+    }
+}
+
 async fn serve(
     mut client: TcpStream,
     credentials: &(String, String),
     resolver: watch::Receiver<Slot>,
 ) -> Result<()> {
     client.set_nodelay(true)?;
+    let mut upstream = tokio::time::timeout(
+        HANDSHAKE_TIMEOUT,
+        handshake(&mut client, credentials, resolver),
+    )
+    .await
+    .context("SOCKS handshake timed out")??;
+    tokio::io::copy_bidirectional(&mut client, &mut upstream).await?;
+    Ok(())
+}
+
+/// Authenticates the client, resolves and connects to the requested site,
+/// and returns the connection to it.
+async fn handshake(
+    client: &mut TcpStream,
+    credentials: &(String, String),
+    resolver: watch::Receiver<Slot>,
+) -> Result<TcpStream> {
     let mut head = [0u8; 2];
     client.read_exact(&mut head).await?;
     ensure!(head[0] == 5, "not SOCKS5");
-    let methods = read_bytes(&mut client, head[1].into()).await?;
+    let methods = read_bytes(client, head[1].into()).await?;
     if !methods.contains(&2) {
         client.write_all(&[5, 0xff]).await?;
         bail!("client does not offer password authentication");
@@ -335,10 +392,10 @@ async fn serve(
     let mut version = [0u8; 2];
     client.read_exact(&mut version).await?;
     ensure!(version[0] == 1, "bad authentication version");
-    let user = read_bytes(&mut client, version[1].into()).await?;
+    let user = read_bytes(client, version[1].into()).await?;
     let mut length = [0u8; 1];
     client.read_exact(&mut length).await?;
-    let password = read_bytes(&mut client, length[0].into()).await?;
+    let password = read_bytes(client, length[0].into()).await?;
     let allowed = same(&user, credentials.0.as_bytes()) & same(&password, credentials.1.as_bytes());
     client.write_all(&[1, if allowed { 0 } else { 1 }]).await?;
     ensure!(allowed, "wrong proxy credentials");
@@ -347,22 +404,22 @@ async fn serve(
     client.read_exact(&mut request).await?;
     ensure!(request[0] == 5, "not SOCKS5");
     if request[1] != 1 {
-        reply(&mut client, 7).await?;
+        reply(client, 7).await?;
         bail!("only CONNECT is supported");
     }
     let addresses = match request[3] {
         1 => {
-            let bytes = read_bytes(&mut client, 4).await?;
+            let bytes = read_bytes(client, 4).await?;
             vec![IpAddr::from(<[u8; 4]>::try_from(bytes.as_slice())?)]
         }
         4 => {
-            let bytes = read_bytes(&mut client, 16).await?;
+            let bytes = read_bytes(client, 16).await?;
             vec![IpAddr::from(<[u8; 16]>::try_from(bytes.as_slice())?)]
         }
         3 => {
             let mut length = [0u8; 1];
             client.read_exact(&mut length).await?;
-            let name = String::from_utf8(read_bytes(&mut client, length[0].into()).await?)?;
+            let name = String::from_utf8(read_bytes(client, length[0].into()).await?)?;
             let name = name.trim_start_matches('[').trim_end_matches(']');
             if let Ok(ip) = name.parse::<IpAddr>() {
                 vec![ip]
@@ -373,19 +430,24 @@ async fn serve(
                 ]
             } else {
                 match lookup(resolver, name).await {
+                    Ok(addresses) if addresses.iter().any(|ip| is_internal(*ip)) => {
+                        eprintln!("Refusing {name}: it resolves to a local or private address");
+                        reply(client, 2).await?;
+                        bail!("{name} resolves to an internal address");
+                    }
                     Ok(addresses) if !addresses.is_empty() => addresses,
                     result => {
                         if let Err(error) = result {
                             eprintln!("DNS lookup for {name} failed: {error:#}");
                         }
-                        reply(&mut client, 4).await?;
+                        reply(client, 4).await?;
                         bail!("could not resolve {name}");
                     }
                 }
             }
         }
         _ => {
-            reply(&mut client, 8).await?;
+            reply(client, 8).await?;
             bail!("unsupported address type");
         }
     };
@@ -402,14 +464,13 @@ async fn serve(
             break;
         }
     }
-    let Some(mut upstream) = upstream else {
-        reply(&mut client, 5).await?;
+    let Some(upstream) = upstream else {
+        reply(client, 5).await?;
         bail!("could not connect");
     };
     upstream.set_nodelay(true)?;
-    reply(&mut client, 0).await?;
-    tokio::io::copy_bidirectional(&mut client, &mut upstream).await?;
-    Ok(())
+    reply(client, 0).await?;
+    Ok(upstream)
 }
 
 /// Hosts that WebKit reaches without the proxy.
