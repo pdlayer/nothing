@@ -1904,21 +1904,37 @@ fn main() -> Result<()> {
         layout.add_overlay(&downloads.panel);
         {
             let window = window.downgrade();
-            let dock = dock.downgrade();
+            let strip = strip.downgrade();
             let shape = dock_handle.shape.downgrade();
             downloads.set_geometry(move || {
-                let outside = window
+                let (outside, glass) = window.upgrade().map_or((false, false), |window| {
+                    (
+                        window.has_css_class("dock-outside"),
+                        window.has_css_class("compositor-glass"),
+                    )
+                });
+                // Height of the dock when it is fully shown, margins included.
+                let dock_height = shape
                     .upgrade()
-                    .is_some_and(|window| window.has_css_class("dock-outside"));
-                if outside {
-                    // Grow out of the line along the top of the dock, just
-                    // below the page.
-                    (shape.upgrade().map_or(360., |shape| shape.shown()), 10)
+                    .map_or(0, |shape| shape.measure(gtk::Orientation::Vertical, -1).1);
+                // Under glass the page area extends beneath the dock and the
+                // part under it is clipped (PageClip), so the panel has to sit
+                // above that part or its bottom row is cut off. Elsewhere, when
+                // maximised, the dock overlays the bottom of the page.
+                let covered = if glass {
+                    dock_height
+                } else if outside {
+                    0
                 } else {
-                    // Grow out of the line along the bottom of the page,
-                    // above the toolbar when it is showing.
-                    (360., dock.upgrade().map_or(0, |dock| dock.height()) + 8)
-                }
+                    dock_height + strip.upgrade().map_or(0, |strip| strip.height())
+                };
+                let start = if outside {
+                    // Grow out of the line along the top of the dock.
+                    shape.upgrade().map_or(360., |shape| shape.shown())
+                } else {
+                    360.
+                };
+                (start, covered + if outside { 10 } else { 8 })
             });
         }
         downloads.attach_pull(&dock_handle.shape, Some(7.));
