@@ -1,16 +1,15 @@
 //! A panel that is pulled out of a progress line.
 //!
-//! At progress 0 it is the line itself: as wide as the line and a few pixels
-//! tall, in the line's colour. As progress grows it stretches upwards into a
-//! rounded panel, its colour fades to the panel background and its content
-//! fades in. Only drawing changes with progress, so dragging or animating it
-//! never relays out the page.
+//! Opening, at progress 0 it is as wide as the line and a few pixels tall; as
+//! progress grows it stretches upwards into the rounded panel and its content
+//! fades in. Closing does not run that backwards: the panel keeps its shape
+//! and fades out while sinking and shrinking slightly. Only drawing changes
+//! with progress, so dragging or animating it never relays out the page.
 use gtk::{gdk, glib, graphene, gsk, prelude::*, subclass::prelude::*};
 use std::cell::Cell;
 
 const LINE: f32 = 3.;
 const RADIUS: f32 = 14.;
-const LINE_COLOUR: (f32, f32, f32) = (0.20, 0.46, 0.96);
 
 mod imp {
     use super::*;
@@ -19,6 +18,8 @@ mod imp {
     pub struct PullPanel {
         pub progress: Cell<f64>,
         pub start_width: Cell<f64>,
+        /// Fading out rather than shrinking back into the line.
+        pub closing: Cell<bool>,
     }
 
     #[glib::object_subclass]
@@ -56,38 +57,47 @@ mod imp {
             }
             let width = widget.width() as f32;
             let height = widget.height() as f32;
-            let start = self.start_width.get() as f32;
-            let start = if start > 0. { start.min(width) } else { width };
-            let shown_width = start + (width - start) * p;
-            let shown_height = LINE + (height - LINE) * p;
-            let rect = graphene::Rect::new(
-                (width - shown_width) / 2.,
-                height - shown_height,
-                shown_width,
-                shown_height,
-            );
-            let radius = (1.5 + (RADIUS - 1.5) * p).min(shown_height / 2.);
+            let closing = self.closing.get();
+            let (rect, radius, content) = if closing {
+                (graphene::Rect::new(0., 0., width, height), RADIUS, 1.)
+            } else {
+                let start = self.start_width.get() as f32;
+                let start = if start > 0. { start.min(width) } else { width };
+                let shown_width = start + (width - start) * p;
+                let shown_height = LINE + (height - LINE) * p;
+                (
+                    graphene::Rect::new(
+                        (width - shown_width) / 2.,
+                        height - shown_height,
+                        shown_width,
+                        shown_height,
+                    ),
+                    (1.5 + (RADIUS - 1.5) * p).min(shown_height / 2.),
+                    ((p - 0.45) / 0.55).clamp(0., 1.),
+                )
+            };
             let shape = gsk::RoundedRect::from_rect(rect, radius);
             let glass = widget
                 .root()
                 .is_some_and(|root| root.has_css_class("compositor-glass"));
-            let (panel, alpha) = if glass {
-                ((22. / 255., 22. / 255., 24. / 255.), 0.86)
+            let background = if glass {
+                gdk::RGBA::new(22. / 255., 22. / 255., 24. / 255., 0.86)
             } else {
-                ((31. / 255., 31. / 255., 31. / 255.), 1.)
+                gdk::RGBA::new(31. / 255., 31. / 255., 31. / 255., 1.)
             };
-            // The line's colour gives way to the panel's in the first third.
-            let t = (p * 3.).min(1.);
-            let mix = |a: f32, b: f32| a + (b - a) * t;
-            let background = gdk::RGBA::new(
-                mix(LINE_COLOUR.0, panel.0),
-                mix(LINE_COLOUR.1, panel.1),
-                mix(LINE_COLOUR.2, panel.2),
-                mix(1., alpha),
-            );
+            if closing {
+                // Sink a little and shrink towards the bottom centre while
+                // fading out.
+                snapshot.save();
+                snapshot.translate(&graphene::Point::new(width / 2., height + (1. - p) * 10.));
+                let scale = 0.94 + 0.06 * p;
+                snapshot.scale(scale, scale);
+                snapshot.translate(&graphene::Point::new(-width / 2., -height));
+                snapshot.push_opacity(f64::from(p));
+            }
             snapshot.append_outset_shadow(
                 &shape,
-                &gdk::RGBA::new(0., 0., 0., 0.45 * p),
+                &gdk::RGBA::new(0., 0., 0., 0.45 * if closing { 1. } else { p }),
                 0.,
                 8.,
                 0.,
@@ -95,15 +105,18 @@ mod imp {
             );
             snapshot.push_rounded_clip(&shape);
             snapshot.append_color(&background, &rect);
-            let content = ((p - 0.45) / 0.55).clamp(0., 1.);
             if content > 0. {
                 snapshot.push_opacity(f64::from(content));
                 widget.snapshot_child(&child, snapshot);
                 snapshot.pop();
             }
             snapshot.pop();
-            let edge = gdk::RGBA::new(1., 1., 1., 0.08 * p);
+            let edge = gdk::RGBA::new(1., 1., 1., 0.08 * if closing { 1. } else { p });
             snapshot.append_border(&shape, &[1.; 4], &[edge; 4]);
+            if closing {
+                snapshot.pop();
+                snapshot.restore();
+            }
         }
     }
 }
@@ -131,6 +144,13 @@ impl PullPanel {
         self.imp().progress.set(progress);
         self.set_visible(progress > 0.);
         self.set_can_target(progress > 0.98);
+        self.queue_draw();
+    }
+
+    /// Whether progress below 1 means fading out (closing) or growing out of
+    /// the line (opening or being pulled).
+    pub fn set_closing(&self, closing: bool) {
+        self.imp().closing.set(closing);
         self.queue_draw();
     }
 

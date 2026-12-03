@@ -1937,7 +1937,7 @@ fn main() -> Result<()> {
                 (start, covered + if outside { 10 } else { 8 })
             });
         }
-        downloads.attach_pull(&dock_handle.shape, Some(7.));
+        downloads.attach_pull(&dock_handle.shape, Some(5.));
         let downloads_action = gio::SimpleAction::new("downloads", None);
         let toggle = downloads.clone();
         downloads_action.connect_activate(move |_, _| toggle.toggle());

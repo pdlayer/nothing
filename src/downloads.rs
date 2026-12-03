@@ -498,6 +498,9 @@ impl Downloads {
         self.stop();
         self.target.set(target);
         let start = self.panel.progress();
+        // Closing fades the panel out where it is; opening grows it out of
+        // the line.
+        self.panel.set_closing(target < start);
         if !self.panel.settings().is_gtk_enable_animations() || (start - target).abs() < 0.001 {
             self.panel.set_progress(target);
             return;
@@ -541,9 +544,15 @@ impl Downloads {
         }
         let start = Rc::new(Cell::new(0.));
         let moved = Rc::new(Cell::new(0.));
+        // GestureDrag still reports the end of a press it was told to deny,
+        // so remember whether this press is ours; otherwise every click on
+        // the dock toggled the panel.
+        let accepted = Rc::new(Cell::new(false));
         let owner = Rc::downgrade(self);
-        let (begin_start, begin_moved) = (start.clone(), moved.clone());
+        let (begin_start, begin_moved, begin_accepted) =
+            (start.clone(), moved.clone(), accepted.clone());
         drag.connect_drag_begin(move |gesture, _, y| {
+            begin_accepted.set(false);
             let Some(owner) = owner.upgrade() else {
                 return;
             };
@@ -551,6 +560,8 @@ impl Downloads {
                 gesture.set_state(gtk::EventSequenceState::Denied);
                 return;
             }
+            begin_accepted.set(true);
+            owner.panel.set_closing(false);
             gesture.set_state(gtk::EventSequenceState::Claimed);
             owner.stop();
             owner.prepare();
@@ -558,8 +569,12 @@ impl Downloads {
             begin_moved.set(0.);
         });
         let owner = Rc::downgrade(self);
-        let (update_start, update_moved) = (start.clone(), moved.clone());
+        let (update_start, update_moved, update_accepted) =
+            (start.clone(), moved.clone(), accepted.clone());
         drag.connect_drag_update(move |_, _, dy| {
+            if !update_accepted.get() {
+                return;
+            }
             let Some(owner) = owner.upgrade() else {
                 return;
             };
@@ -573,6 +588,9 @@ impl Downloads {
         });
         let owner = Rc::downgrade(self);
         drag.connect_drag_end(move |_, _, dy| {
+            if !accepted.replace(false) {
+                return;
+            }
             let Some(owner) = owner.upgrade() else {
                 return;
             };
