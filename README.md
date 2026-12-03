@@ -6,6 +6,9 @@ A minimalist web browser for Linux, built with Rust, GTK 4, and WebKitGTK. This 
 - Built-in ad blocking with EasyList, per-site exceptions, and an element picker
 - Support for a subset of Chrome Manifest V3 extensions, with installation from the Chrome Web Store or a local CRX package
 - Configurable default search engine and startup page
+- Find in page and per-site zoom
+- HTTPS-only mode
+- Choice of DNS provider, with DNS over HTTPS
 
 Extension compatibility varies, and some Chrome APIs are still missing.
 
@@ -20,6 +23,16 @@ cargo run --locked
 ```
 
 Open Settings with **Ctrl+,** or the gear in the bottom toolbar. Use **Ctrl+L** to focus the address field, **Ctrl+T** to open a tab, and **Ctrl+W** to close it.
+
+Use **Ctrl+F** to find text on the page, then **Enter** or **Ctrl+G** for the next match and **Shift+Enter** or **Ctrl+Shift+G** for the previous one. Zoom with **Ctrl+Plus**, **Ctrl+Minus**, or Ctrl and the scroll wheel, and reset with **Ctrl+0**. Nothing remembers the zoom level for each site.
+
+## Privacy and network
+
+**HTTPS-only mode** upgrades every plain HTTP request, including frames and subresources, to HTTPS. If a site has no working secure version, Nothing shows a warning page instead of falling back silently. You can choose to continue over HTTP for that site until the browser is closed. Local addresses such as `localhost`, `*.local`, and private IP ranges are never upgraded.
+
+**DNS** can use the system resolver, Cloudflare, Google, Quad9, AdGuard, or custom servers. With **DNS over HTTPS**, page lookups are encrypted. A custom DNS over HTTPS server is entered as a URL such as `https://dns.example/dns-query`. A plain DNS server is entered as one or more IP addresses.
+
+WebKitGTK has no API for replacing its resolver. When a provider other than the system resolver is selected, Nothing runs a SOCKS5 proxy on the loopback interface that only it can use, and sends page connections through it. The proxy resolves host names with [Hickory DNS](https://github.com/hickory-dns/hickory-dns) and connects to sites directly. Local addresses bypass it. Chrome Web Store downloads still use the system resolver because they go through `curl`.
 
 ## Extensions
 

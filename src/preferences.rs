@@ -32,6 +32,9 @@ impl SearchEngine {
 pub struct Preferences {
     pub search: SearchEngine,
     pub startup_page: String,
+    /// Load pages over HTTPS and ask before falling back to HTTP.
+    pub https_only: bool,
+    pub dns: crate::dns::DnsSettings,
 }
 
 impl Preferences {
@@ -180,6 +183,130 @@ impl Preferences {
         hint.add_css_class("dim-label");
         section.append(&hint);
         panel.append(&section);
+        panel.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+
+        let https_only = gtk::Switch::builder()
+            .active(state.borrow().https_only)
+            .valign(gtk::Align::Center)
+            .build();
+        https_only.update_property(&[gtk::accessible::Property::Label("HTTPS-only mode")]);
+        let section = gtk::Box::new(gtk::Orientation::Vertical, 8);
+        let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+        let label = gtk::Label::new(Some("HTTPS-only mode"));
+        label.set_xalign(0.);
+        label.set_hexpand(true);
+        row.append(&label);
+        row.append(&https_only);
+        section.append(&row);
+        let hint = gtk::Label::new(Some(
+            "Upgrade every page to HTTPS. If a site has no secure version, Nothing asks before opening it over HTTP.",
+        ));
+        hint.set_xalign(0.);
+        hint.set_wrap(true);
+        hint.set_max_width_chars(52);
+        hint.add_css_class("dim-label");
+        section.append(&hint);
+        panel.append(&section);
+        panel.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+
+        let saved_dns = state.borrow().dns.clone();
+        let labels: Vec<&str> = crate::dns::Provider::ALL
+            .iter()
+            .map(|provider| provider.label())
+            .collect();
+        let provider = gtk::DropDown::from_strings(&labels);
+        provider.set_selected(
+            crate::dns::Provider::ALL
+                .iter()
+                .position(|candidate| *candidate == saved_dns.provider)
+                .unwrap_or(0) as u32,
+        );
+        provider.set_valign(gtk::Align::Center);
+        provider.add_css_class("preferences-dns");
+        provider.update_property(&[gtk::accessible::Property::Label("DNS server")]);
+        let section = gtk::Box::new(gtk::Orientation::Vertical, 8);
+        let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+        let label = gtk::Label::new(Some("DNS server"));
+        label.set_xalign(0.);
+        label.set_hexpand(true);
+        row.append(&label);
+        row.append(&provider);
+        section.append(&row);
+        let encrypted = gtk::Switch::builder()
+            .active(saved_dns.encrypted)
+            .valign(gtk::Align::Center)
+            .build();
+        encrypted.update_property(&[gtk::accessible::Property::Label("DNS over HTTPS")]);
+        let encrypted_row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+        let label = gtk::Label::new(Some("DNS over HTTPS"));
+        label.set_xalign(0.);
+        label.set_hexpand(true);
+        encrypted_row.append(&label);
+        encrypted_row.append(&encrypted);
+        section.append(&encrypted_row);
+        let custom = gtk::Entry::builder()
+            .text(&saved_dns.custom)
+            .hexpand(true)
+            .build();
+        custom.add_css_class("preferences-address");
+        crate::text_effect::attach(&custom);
+        custom.update_property(&[gtk::accessible::Property::Label("Custom DNS server")]);
+        section.append(&custom);
+        let dns_hint = gtk::Label::new(None);
+        dns_hint.set_xalign(0.);
+        dns_hint.set_wrap(true);
+        dns_hint.set_max_width_chars(52);
+        dns_hint.add_css_class("dim-label");
+        section.append(&dns_hint);
+        panel.append(&section);
+        let selected_provider = {
+            let provider = provider.downgrade();
+            move || {
+                provider
+                    .upgrade()
+                    .and_then(|provider| {
+                        crate::dns::Provider::ALL
+                            .get(provider.selected() as usize)
+                            .copied()
+                    })
+                    .unwrap_or_default()
+            }
+        };
+        let layout_dns = {
+            let selected_provider = selected_provider.clone();
+            let encrypted_row = encrypted_row.downgrade();
+            let encrypted = encrypted.downgrade();
+            let custom = custom.downgrade();
+            let dns_hint = dns_hint.downgrade();
+            Rc::new(move || {
+                let (Some(encrypted_row), Some(encrypted), Some(custom), Some(dns_hint)) = (
+                    encrypted_row.upgrade(),
+                    encrypted.upgrade(),
+                    custom.upgrade(),
+                    dns_hint.upgrade(),
+                ) else {
+                    return;
+                };
+                let provider = selected_provider();
+                let system = provider == crate::dns::Provider::System;
+                let is_custom = provider == crate::dns::Provider::Custom;
+                encrypted_row.set_visible(!system);
+                custom.set_visible(is_custom);
+                custom.set_placeholder_text(Some(if encrypted.is_active() {
+                    "https://dns.example/dns-query"
+                } else {
+                    "1.1.1.1, 9.9.9.9"
+                }));
+                dns_hint.set_label(if system {
+                    "Pages use the resolver configured on this computer."
+                } else if encrypted.is_active() {
+                    "Page lookups are encrypted and sent to this provider over HTTPS."
+                } else {
+                    "Page lookups are sent unencrypted to this provider."
+                });
+            })
+        };
+        layout_dns();
 
         let actions = gtk::Box::new(gtk::Orientation::Horizontal, 12);
         let status = gtk::Label::new(None);
@@ -200,14 +327,34 @@ impl Preferences {
             let startup = startup.downgrade();
             let save = save.downgrade();
             let status = status.downgrade();
+            let https_only = https_only.downgrade();
+            let encrypted = encrypted.downgrade();
+            let custom = custom.downgrade();
+            let selected_provider = selected_provider.clone();
             Rc::new(move || {
-                if let (Some(startup), Some(save), Some(status)) =
-                    (startup.upgrade(), save.upgrade(), status.upgrade())
-                {
+                if let (
+                    Some(startup),
+                    Some(save),
+                    Some(status),
+                    Some(https_only),
+                    Some(encrypted),
+                    Some(custom),
+                ) = (
+                    startup.upgrade(),
+                    save.upgrade(),
+                    status.upgrade(),
+                    https_only.upgrade(),
+                    encrypted.upgrade(),
+                    custom.upgrade(),
+                ) {
                     let saved = state.borrow();
                     save.set_sensitive(
                         selected.get() != saved.search
-                            || startup.text().trim() != saved.startup_page,
+                            || startup.text().trim() != saved.startup_page
+                            || https_only.is_active() != saved.https_only
+                            || selected_provider() != saved.dns.provider
+                            || encrypted.is_active() != saved.dns.encrypted
+                            || custom.text().trim() != saved.dns.custom,
                     );
                     status.set_label("");
                 }
@@ -215,6 +362,22 @@ impl Preferences {
         };
         let on_edit = refresh.clone();
         startup.connect_changed(move |_| on_edit());
+        let on_edit = refresh.clone();
+        https_only.connect_active_notify(move |_| on_edit());
+        let on_edit = refresh.clone();
+        let relayout = layout_dns.clone();
+        provider.connect_selected_notify(move |_| {
+            relayout();
+            on_edit();
+        });
+        let on_edit = refresh.clone();
+        let relayout = layout_dns.clone();
+        encrypted.connect_active_notify(move |_| {
+            relayout();
+            on_edit();
+        });
+        let on_edit = refresh.clone();
+        custom.connect_changed(move |_| on_edit());
         let mut child = engines.first_child();
         while let Some(widget) = child {
             child = widget.next_sibling();
@@ -251,9 +414,17 @@ impl Preferences {
                     );
                     url.into()
                 };
+                let dns = crate::dns::DnsSettings {
+                    provider: selected_provider(),
+                    encrypted: encrypted.is_active(),
+                    custom: custom.text().trim().to_owned(),
+                };
+                dns.validate()?;
                 let next = Self {
                     search: selected.get(),
                     startup_page,
+                    https_only: https_only.is_active(),
+                    dns,
                 };
                 next.save()?;
                 Ok(next)

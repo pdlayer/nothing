@@ -1,0 +1,159 @@
+//! HTTPS-only mode.
+//!
+//! A WebKit content rule list upgrades every plain HTTP request, including
+//! frames and subresources, to HTTPS. Local addresses are left alone, and
+//! sites the user has allowed for this session get an exception rule.
+
+use anyhow::{Context, Result};
+use gtk::glib;
+use serde_json::json;
+use std::{collections::BTreeSet, net::IpAddr};
+use webkit6::{UserContentFilter, UserContentFilterStore};
+
+/// Plain HTTP addresses that are never upgraded.
+const LOCAL: [&str; 11] = [
+    r"^http://localhost[:/]",
+    r"^http://[^/]*\.localhost[:/]",
+    r"^http://[^/]*\.local[:/]",
+    r"^http://127\.",
+    r"^http://\[::1\]",
+    r"^http://10\.",
+    r"^http://192\.168\.",
+    r"^http://169\.254\.",
+    r"^http://172\.1[6-9]\.",
+    r"^http://172\.2[0-9]\.",
+    r"^http://172\.3[01]\.",
+];
+
+fn escaped(host: &str) -> String {
+    host.replace('.', r"\.")
+        .replace('[', r"\[")
+        .replace(']', r"\]")
+}
+
+pub fn rules(exceptions: &BTreeSet<String>) -> String {
+    let mut rules = vec![json!({
+        "trigger": {"url-filter": "^http://"},
+        "action": {"type": "make-https"}
+    })];
+    let allowed = exceptions
+        .iter()
+        .map(|host| format!("^http://{}[:/]", escaped(host)));
+    for filter in LOCAL.iter().map(|filter| filter.to_string()).chain(allowed) {
+        rules.push(json!({
+            "trigger": {"url-filter": filter},
+            "action": {"type": "ignore-previous-rules"}
+        }));
+    }
+    serde_json::Value::Array(rules).to_string()
+}
+
+fn is_local(host: &url::Host<&str>) -> bool {
+    match host {
+        url::Host::Domain(name) => {
+            *name == "localhost" || name.ends_with(".localhost") || name.ends_with(".local")
+        }
+        url::Host::Ipv4(ip) => ip.is_loopback() || ip.is_private() || ip.is_link_local(),
+        url::Host::Ipv6(ip) => {
+            let ip = IpAddr::V6(*ip);
+            ip.is_loopback()
+                || matches!(ip, IpAddr::V6(v6) if (v6.segments()[0] & 0xfe00) == 0xfc00 || (v6.segments()[0] & 0xffc0) == 0xfe80)
+        }
+    }
+}
+
+/// Returns the address when HTTPS-only mode would upgrade it.
+pub fn upgradable(uri: &str) -> Option<url::Url> {
+    let url = url::Url::parse(uri).ok()?;
+    (url.scheme() == "http" && url.host().is_some_and(|host| !is_local(&host))).then_some(url)
+}
+
+pub async fn filter(exceptions: &BTreeSet<String>) -> Result<UserContentFilter> {
+    let directory = glib::user_cache_dir().join("nothing-browser/content-filters");
+    std::fs::create_dir_all(&directory)?;
+    let store =
+        UserContentFilterStore::new(directory.to_str().context("Invalid filter cache path")?);
+    let source = rules(exceptions);
+    let mut hash = glib::Checksum::new(glib::ChecksumType::Sha256).expect("SHA-256");
+    hash.update(source.as_bytes());
+    let key = format!("https-only-v1-{}", hash.string().expect("digest"));
+    if let Ok(filter) = store.load_future(&key).await {
+        return Ok(filter);
+    }
+    store
+        .save_future(&key, &glib::Bytes::from_owned(source.into_bytes()))
+        .await
+        .context("WebKit could not compile the HTTPS-only rules")
+}
+
+fn html(text: &str) -> String {
+    text.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&#39;")
+}
+
+/// The page shown when a site has no working HTTPS version.
+pub fn fallback_page(insecure: &url::Url, reason: &str) -> String {
+    let host = html(insecure.host_str().unwrap_or_default());
+    let link = html(insecure.as_str());
+    let reason = html(reason);
+    format!(
+        r#"<!doctype html>
+<html><head><meta charset="utf-8"><meta name="color-scheme" content="dark">
+<title>Secure connection unavailable</title>
+<style>
+body {{ margin: 0; min-height: 100vh; display: grid; place-items: center; background: #1a1b1e; color: #e4e5e7; font: 15px/1.5 system-ui, sans-serif; }}
+main {{ max-width: 34rem; padding: 2rem; }}
+h1 {{ font-size: 1.4rem; font-weight: 600; margin: 0 0 .75rem; }}
+p {{ color: #a9a7a2; margin: 0 0 1rem; }}
+code {{ color: #e4e5e7; }}
+a {{ display: inline-block; margin-top: .5rem; padding: .45rem .9rem; border-radius: 8px; background: #383a40; color: #efefeb; text-decoration: none; }}
+a:hover {{ background: #45474e; }}
+</style></head>
+<body><main>
+<h1>Secure connection unavailable</h1>
+<p><code>{host}</code> could not be opened over HTTPS. HTTPS-only mode is on, so Nothing did not fall back to an unencrypted connection.</p>
+<p>Error: {reason}</p>
+<p>Anyone on your network could read or change the page if you continue.</p>
+<a href="{link}">Continue to {host} over HTTP</a>
+</main></body></html>"#
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn upgrades_only_public_http() {
+        assert!(upgradable("http://example.org/").is_some());
+        assert!(upgradable("https://example.org/").is_none());
+        assert!(upgradable("http://localhost:8080/").is_none());
+        assert!(upgradable("http://printer.local/").is_none());
+        assert!(upgradable("http://192.168.1.1/").is_none());
+        assert!(upgradable("http://[::1]/").is_none());
+        assert!(upgradable("http://8.8.8.8/").is_some());
+    }
+
+    #[test]
+    fn rules_include_exceptions() {
+        let rules: serde_json::Value =
+            serde_json::from_str(&rules(&BTreeSet::from(["neverssl.com".to_owned()]))).unwrap();
+        let rules = rules.as_array().unwrap();
+        assert_eq!(rules[0]["action"]["type"], "make-https");
+        assert_eq!(
+            rules.last().unwrap()["trigger"]["url-filter"],
+            r"^http://neverssl\.com[:/]"
+        );
+    }
+
+    #[test]
+    fn fallback_page_escapes() {
+        let url = url::Url::parse("http://example.org/?q=<script>").unwrap();
+        let page = fallback_page(&url, "<b>");
+        assert!(!page.contains("<script>"));
+        assert!(page.contains("&lt;b&gt;"));
+    }
+}

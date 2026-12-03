@@ -249,3 +249,33 @@ popover.protection-panel expander > title:focus-visible,
   padding: 0;
   margin: 0;
 }
+
+.find-bar {
+  padding: 4px 4px 4px 6px;
+  border-radius: 10px;
+  background: #191919;
+  color: #efefeb;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+}
+.find-bar entry {
+  min-height: 28px;
+  border-radius: 7px;
+  border: 1px solid #333332;
+  background: #252525;
+  color: #ededee;
+  caret-color: #ededee;
+  box-shadow: none;
+}
+.find-bar entry:focus-within { outline: none; border-color: #858991; }
+.find-bar button { min-width: 28px; min-height: 28px; padding: 0; border-radius: 6px; }
+.find-bar button:hover { background: #383a40; }
+.find-status { color: #a9a7a2; font-size: 12px; margin: 0 4px; }
+.find-status.find-miss { color: #e0796f; }
+.zoom-badge {
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(25, 25, 25, 0.92);
+  color: #efefeb;
+  font-size: 13px;
+  font-weight: 600;
+}

@@ -1,14 +1,18 @@
 mod blocker;
 mod blocker_ui;
 mod chrome;
+mod dns;
 mod downloads;
 mod dust;
 mod extension;
+mod find;
+mod https;
 mod page_clip;
 mod preferences;
 mod text_effect;
 mod web_store;
 mod worker_host;
+mod zoom;
 use anyhow::{Context, Result, bail};
 use chrome::Icon;
 use extension::Extension;
@@ -69,10 +73,18 @@ fn browsing_session() -> webkit6::NetworkSession {
             if let Some(manager) = session.website_data_manager() {
                 manager.set_favicons_enabled(true);
             }
+            dns::register(&session);
             session
         };
     }
     SESSION.with(Clone::clone)
+}
+
+/// A throwaway session for extension pages that still follows the DNS setting.
+fn ephemeral_session() -> webkit6::NetworkSession {
+    let session = webkit6::NetworkSession::new_ephemeral();
+    dns::register(&session);
+    session
 }
 
 fn page_settings() -> webkit6::Settings {
@@ -117,6 +129,15 @@ struct Browser {
     extensions: std::cell::RefCell<Vec<Extension>>,
     store_ids: std::cell::RefCell<std::collections::BTreeSet<String>>,
     store_busy: std::cell::Cell<bool>,
+    find: Rc<find::FindBar>,
+    zoom_badge: zoom::Badge,
+    https_filter: std::cell::RefCell<Option<webkit6::UserContentFilter>>,
+    /// Sites the user chose to open over HTTP during this session.
+    https_exceptions: std::cell::RefCell<std::collections::BTreeSet<String>>,
+    /// The plain HTTP address each page last asked for, to recognise a failed upgrade.
+    https_requests: std::cell::RefCell<std::collections::HashMap<WebView, url::Url>>,
+    /// HTTP addresses offered on a "secure connection unavailable" page.
+    https_fallbacks: std::cell::RefCell<std::collections::HashMap<WebView, String>>,
 }
 impl Browser {
     fn view(&self, index: u32) -> Option<WebView> {
@@ -131,6 +152,119 @@ impl Browser {
     fn active(&self) -> Option<WebView> {
         self.view(self.pages.current_page()?)
     }
+    fn views(&self) -> Vec<WebView> {
+        (0..self.pages.n_pages())
+            .filter_map(|index| self.view(index))
+            .collect()
+    }
+
+    fn zoom(&self, view: &WebView, change: zoom::Change) {
+        let level = zoom::change(view, change);
+        self.zoom_badge.show(level);
+    }
+
+    /// Rebuilds the HTTPS-only rules for the current setting and exceptions,
+    /// then optionally loads an address once they apply.
+    fn refresh_https(self: &Rc<Self>, then: Option<(WebView, String)>) {
+        let enabled = self.preferences.borrow().https_only;
+        let exceptions = self.https_exceptions.borrow().clone();
+        let owner = self.clone();
+        gtk::glib::spawn_future_local(async move {
+            let next = if enabled {
+                match https::filter(&exceptions).await {
+                    Ok(filter) => Some(filter),
+                    Err(error) => {
+                        eprintln!("HTTPS-only mode unavailable: {error:#}");
+                        None
+                    }
+                }
+            } else {
+                None
+            };
+            let previous = owner.https_filter.replace(next.clone());
+            for view in owner.views() {
+                if let Some(manager) = view.user_content_manager() {
+                    if let Some(old) = &previous {
+                        manager.remove_filter(old);
+                    }
+                    if let Some(new) = &next {
+                        manager.add_filter(new);
+                    }
+                }
+            }
+            if let Some((view, uri)) = then {
+                view.load_uri(&uri);
+            }
+        });
+    }
+
+    fn check_https(self: &Rc<Self>, view: &WebView, decision: &webkit6::PolicyDecision) -> bool {
+        if !self.preferences.borrow().https_only {
+            return false;
+        }
+        let Some(action) = decision
+            .downcast_ref::<webkit6::NavigationPolicyDecision>()
+            .and_then(|decision| decision.navigation_action())
+        else {
+            return false;
+        };
+        let Some(url) = action
+            .request()
+            .and_then(|request| request.uri())
+            .and_then(|uri| https::upgradable(&uri))
+        else {
+            return false;
+        };
+        let host = url.host_str().unwrap_or_default().to_owned();
+        if self.https_exceptions.borrow().contains(&host) {
+            return false;
+        }
+        let approved = action.is_user_gesture()
+            && self
+                .https_fallbacks
+                .borrow()
+                .get(view)
+                .is_some_and(|offered| offered == url.as_str());
+        if approved {
+            self.https_fallbacks.borrow_mut().remove(view);
+            self.https_exceptions.borrow_mut().insert(host);
+            decision.ignore();
+            self.refresh_https(Some((view.clone(), url.into())));
+            return true;
+        }
+        self.https_requests.borrow_mut().insert(view.clone(), url);
+        false
+    }
+
+    fn https_failed(&self, view: &WebView, failing: &str, error: &gtk::glib::Error) -> bool {
+        if error.matches(webkit6::NetworkError::Cancelled)
+            || error.matches(webkit6::PolicyError::FrameLoadInterruptedByPolicyChange)
+        {
+            return false;
+        }
+        let Some(insecure) = self.https_requests.borrow_mut().remove(view) else {
+            return false;
+        };
+        let Ok(failed) = url::Url::parse(failing) else {
+            return false;
+        };
+        if !self.preferences.borrow().https_only
+            || failed.scheme() != "https"
+            || failed.host_str() != insecure.host_str()
+        {
+            return false;
+        }
+        self.https_fallbacks
+            .borrow_mut()
+            .insert(view.clone(), insecure.to_string());
+        view.load_alternate_html(
+            &https::fallback_page(&insecure, error.message()),
+            failing,
+            None,
+        );
+        true
+    }
+
     fn update_page_progress(&self, view: Option<&WebView>) {
         if let Some(strip) = self.page_progress.upgrade() {
             strip.set_visible(view.is_some_and(|view| view.is_loading()));
@@ -478,7 +612,7 @@ impl Browser {
             &[],
         ));
         let view = WebView::builder()
-            .network_session(&webkit6::NetworkSession::new_ephemeral())
+            .network_session(&ephemeral_session())
             .user_content_manager(&manager)
             .build();
         self.register_runtime(&manager, index, extension, None, Some((&view, page)));
@@ -635,7 +769,7 @@ impl Browser {
         search.grab_focus();
     }
 
-    fn open_preferences(&self, on_saved: Rc<dyn Fn()>) {
+    fn open_preferences(self: &Rc<Self>, on_saved: Rc<dyn Fn()>) {
         for index in 0..self.pages.n_pages() {
             if self
                 .pages
@@ -648,6 +782,14 @@ impl Browser {
         }
         let tab = gtk::Box::new(gtk::Orientation::Vertical, 0);
         tab.add_css_class("preferences-tab");
+        let owner = Rc::downgrade(self);
+        let on_saved: Rc<dyn Fn()> = Rc::new(move || {
+            on_saved();
+            if let Some(owner) = owner.upgrade() {
+                dns::configure(&owner.preferences.borrow().dns);
+                owner.refresh_https(None);
+            }
+        });
         tab.append(&preferences::Preferences::page(
             self.preferences.clone(),
             on_saved,
@@ -710,6 +852,9 @@ impl Browser {
                 extension.attach_styles(&manager);
             }
             self.filters.borrow().attach(&manager);
+            if let Some(filter) = self.https_filter.borrow().as_ref() {
+                manager.add_filter(filter);
+            }
             let view = WebView::builder()
                 .network_session(&browsing_session())
                 .settings(&page_settings())
@@ -732,6 +877,57 @@ impl Browser {
                     owner.tell_store(view);
                 }
             });
+            self.find.watch(&view);
+            let owner = Rc::downgrade(self);
+            view.connect_decide_policy(move |view, decision, kind| {
+                kind == webkit6::PolicyDecisionType::NavigationAction
+                    && owner
+                        .upgrade()
+                        .is_some_and(|owner| owner.check_https(view, decision))
+            });
+            let owner = Rc::downgrade(self);
+            view.connect_load_failed(move |view, _, failing, error| {
+                owner
+                    .upgrade()
+                    .is_some_and(|owner| owner.https_failed(view, failing, error))
+            });
+            let owner = Rc::downgrade(self);
+            view.connect_load_changed(move |view, event| match event {
+                webkit6::LoadEvent::Committed => zoom::restore(view),
+                webkit6::LoadEvent::Finished => {
+                    if let Some(owner) = owner.upgrade() {
+                        owner.https_requests.borrow_mut().remove(view);
+                    }
+                }
+                _ => (),
+            });
+            let scroll = gtk::EventControllerScroll::new(gtk::EventControllerScrollFlags::VERTICAL);
+            scroll.set_propagation_phase(gtk::PropagationPhase::Capture);
+            let owner = Rc::downgrade(self);
+            let page = view.downgrade();
+            let travel = std::cell::Cell::new(0.0);
+            scroll.connect_scroll(move |controller, _, dy| {
+                if !controller
+                    .current_event_state()
+                    .contains(gtk::gdk::ModifierType::CONTROL_MASK)
+                {
+                    return gtk::glib::Propagation::Proceed;
+                }
+                travel.set(travel.get() + dy);
+                if travel.get().abs() >= 1.0 {
+                    let change = if travel.get() < 0.0 {
+                        zoom::Change::In
+                    } else {
+                        zoom::Change::Out
+                    };
+                    travel.set(0.0);
+                    if let (Some(owner), Some(view)) = (owner.upgrade(), page.upgrade()) {
+                        owner.zoom(&view, change);
+                    }
+                }
+                gtk::glib::Propagation::Stop
+            });
+            view.add_controller(scroll);
             let owner = Rc::downgrade(self);
             view.connect_context_menu(move |view, menu, hit| {
                 if let Some(browser) = owner.upgrade() {
@@ -954,7 +1150,7 @@ impl Browser {
         manager.register_script_message_handler("extension", None);
         let view = WebView::builder()
             .settings(&page_settings())
-            .network_session(&webkit6::NetworkSession::new_ephemeral())
+            .network_session(&ephemeral_session())
             .user_content_manager(&manager)
             .build();
         self.register_runtime(&manager, index, ext, None, Some((&view, uri)));
@@ -1215,6 +1411,12 @@ fn main() -> Result<()> {
             extensions: browser.take().unwrap_or_default().into(),
             store_ids: installed.clone().into(),
             store_busy: Default::default(),
+            find: find::FindBar::new(),
+            zoom_badge: zoom::Badge::new(),
+            https_filter: Default::default(),
+            https_exceptions: Default::default(),
+            https_requests: Default::default(),
+            https_fallbacks: Default::default(),
             pages: gtk::Notebook::new(),
             address: gtk::Entry::builder()
                 .hexpand(false)
@@ -1222,6 +1424,8 @@ fn main() -> Result<()> {
                 .build(),
         });
         text_effect::attach(&b.address);
+        dns::configure(&prefs.dns);
+        b.refresh_https(None);
         let panel = gtk::Revealer::builder()
             .transition_type(gtk::RevealerTransitionType::SlideUp)
             .transition_duration(160)
@@ -1312,6 +1516,39 @@ fn main() -> Result<()> {
                 }
             }
         }
+        for (name, keys) in [
+            ("find", &["<Control>f"][..]),
+            ("find-next", &["<Control>g", "F3"][..]),
+            ("find-previous", &["<Control><Shift>g", "<Shift>F3"][..]),
+            (
+                "zoom-in",
+                &["<Control>plus", "<Control>equal", "<Control>KP_Add"][..],
+            ),
+            ("zoom-out", &["<Control>minus", "<Control>KP_Subtract"][..]),
+            ("zoom-reset", &["<Control>0", "<Control>KP_0"][..]),
+        ] {
+            let action = gio::SimpleAction::new(name, None);
+            let owner = Rc::downgrade(&b);
+            action.connect_activate(move |_, _| {
+                let Some(owner) = owner.upgrade() else {
+                    return;
+                };
+                let Some(view) = owner.active() else {
+                    return;
+                };
+                match name {
+                    "find" => owner.find.open(&view),
+                    "find-next" if owner.find.is_open() => owner.find.next(),
+                    "find-previous" if owner.find.is_open() => owner.find.previous(),
+                    "find-next" | "find-previous" => owner.find.open(&view),
+                    "zoom-in" => owner.zoom(&view, zoom::Change::In),
+                    "zoom-out" => owner.zoom(&view, zoom::Change::Out),
+                    _ => owner.zoom(&view, zoom::Change::Reset),
+                }
+            });
+            window.add_action(&action);
+            app.set_accels_for_action(&format!("win.{name}"), keys);
+        }
         let (save_strip, show_saved) = chrome::save_strip(&panel);
         let settings_action = gio::SimpleAction::new("preferences", None);
         let owner = Rc::downgrade(&b);
@@ -1355,6 +1592,9 @@ fn main() -> Result<()> {
                     }
                 }
                 let view = b.view(i);
+                if b.find.is_open() {
+                    b.find.dismiss();
+                }
                 b.update_page_progress(view.as_ref());
                 b.address.set_visible(view.is_some());
                 b.address
@@ -1425,6 +1665,8 @@ fn main() -> Result<()> {
         bar.pack_end(&menu);
         let layout = gtk::Overlay::new();
         layout.set_child(Some(&b.pages));
+        layout.add_overlay(&b.find.widget);
+        layout.add_overlay(&b.zoom_badge.widget);
         let (dock, strip) =
             chrome::navigation_dock(&bar, &panel, &popover, &protection, &save_strip);
         let keys = gtk::EventControllerKey::new();
@@ -1553,6 +1795,12 @@ mod tests {
             extensions: Default::default(),
             store_ids: Default::default(),
             store_busy: Default::default(),
+            find: find::FindBar::new(),
+            zoom_badge: crate::zoom::Badge::new(),
+            https_filter: Default::default(),
+            https_exceptions: Default::default(),
+            https_requests: Default::default(),
+            https_fallbacks: Default::default(),
         };
         browser.pages.set_scrollable(true);
         let window = gtk::Window::builder()
@@ -1601,6 +1849,12 @@ mod tests {
             extensions: vec![ext].into(),
             store_ids: Default::default(),
             store_busy: Default::default(),
+            find: find::FindBar::new(),
+            zoom_badge: crate::zoom::Badge::new(),
+            https_filter: Default::default(),
+            https_exceptions: Default::default(),
+            https_requests: Default::default(),
+            https_fallbacks: Default::default(),
         });
         let window = gtk::Window::builder().child(&browser.pages).build();
         window.present();
@@ -1674,6 +1928,12 @@ mod tests {
             extensions: Default::default(),
             store_ids: Default::default(),
             store_busy: Default::default(),
+            find: find::FindBar::new(),
+            zoom_badge: crate::zoom::Badge::new(),
+            https_filter: Default::default(),
+            https_exceptions: Default::default(),
+            https_requests: Default::default(),
+            https_fallbacks: Default::default(),
         });
         let window = gtk::Window::builder()
             .default_width(1050)
@@ -1719,6 +1979,12 @@ mod tests {
             extensions: Default::default(),
             store_ids: Default::default(),
             store_busy: Default::default(),
+            find: find::FindBar::new(),
+            zoom_badge: crate::zoom::Badge::new(),
+            https_filter: Default::default(),
+            https_exceptions: Default::default(),
+            https_requests: Default::default(),
+            https_fallbacks: Default::default(),
         });
         let window = gtk::Window::builder()
             .default_width(1050)

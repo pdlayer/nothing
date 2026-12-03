@@ -16,5 +16,8 @@ gstreamer = "0.25"
 libc = "0.2"
 adblock = { version = "0.13.6", default-features = false, features = ["content-blocking", "embedded-domain-resolver"] }
 
+hickory-resolver = { version = "0.26", default-features = false, features = ["tokio", "https-ring", "webpki-roots"] }
+tokio = { version = "1", features = ["rt-multi-thread", "net", "io-util", "time", "sync"] }
+
 [profile.dev]
 debug = 0
