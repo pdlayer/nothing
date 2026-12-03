@@ -114,6 +114,7 @@ pub const ALL: &[Shortcut] = &[
         &["<Control><Shift>i", "F12"],
     ),
     shortcut("win.fullscreen", "Full screen", "Window", &["F11"]),
+    shortcut("win.downloads", "Downloads", "Window", &["<Control>j"]),
     shortcut(
         "win.pin-dock",
         "Keep toolbar visible",

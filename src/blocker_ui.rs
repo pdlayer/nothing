@@ -450,6 +450,7 @@ mod tests {
             https_requests: Default::default(),
             https_fallbacks: Default::default(),
             closed: Default::default(),
+            prompt: crate::permissions::Prompt::new(),
         });
         let settings = Rc::new(RefCell::new(Settings::default()));
         let panel = gtk::Popover::new();

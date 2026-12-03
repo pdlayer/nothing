@@ -28,6 +28,8 @@ In a normal window the toolbar is a dock outside the browser: the page is a roun
 
 Nothing remembers the zoom level for each site. Ctrl and the scroll wheel also zoom.
 
+Downloads show as a line along the dock or the bottom of the page. Click it or drag it up to pull out the downloads panel, or press **Ctrl+J**. The panel lists only what was downloaded since the browser opened; there is no saved download history.
+
 ## Keyboard shortcuts
 
 Every shortcut can be changed in **Settings → Keyboard shortcuts**: click it and press the new keys. Backspace turns a shortcut off and Esc cancels. Changes are saved immediately.
@@ -47,6 +49,7 @@ Every shortcut can be changed in **Settings → Keyboard shortcuts**: click it a
 | Zoom in / out / actual size | Ctrl+Plus / Ctrl+Minus / Ctrl+0 |
 | Print | Ctrl+P |
 | Web inspector | Ctrl+Shift+I, F12 |
+| Downloads | Ctrl+J |
 | Full screen | F11 |
 | Keep toolbar visible | Ctrl+Shift+B |
 | Settings | Ctrl+, |
@@ -60,6 +63,10 @@ Every shortcut can be changed in **Settings → Keyboard shortcuts**: click it a
 **Do Not Track** is a separate switch that sends `DNT: 1` and sets `navigator.doNotTrack`. It is off by default: sites almost never honour it, and because few browsers still send it, it makes the browser easier to fingerprint.
 
 WebKitGTK only allows request headers to be changed from inside the web process, so Nothing ships a small web process extension (`src/web_extension.c`) for these headers.
+
+**Cookies and tracking** has three levels: allow all, block trackers (the default: third-party cookies are blocked and WebKit's Intelligent Tracking Prevention is on), and block all cookies.
+
+**Site permissions.** When a page asks for the camera, microphone, location, notifications, clipboard, pointer lock, protected content or cross-site cookies, Nothing shows a prompt over the page. The answer can be remembered for the site and forgotten later in **Settings → Privacy & security**. Screen sharing is always asked for again.
 
 **DNS** can use the system resolver, Cloudflare, Google, Quad9, AdGuard, or custom servers. With **DNS over HTTPS**, page lookups are encrypted. A custom DNS over HTTPS server is entered as a URL such as `https://dns.example/dns-query`. A plain DNS server is entered as one or more IP addresses.
 

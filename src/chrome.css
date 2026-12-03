@@ -501,3 +501,57 @@ popover.nothing-menu button.menu-row:focus-visible { background: #2c2c2b; }
   border-top-left-radius: 0;
   border-top-right-radius: 0;
 }
+
+/* Permission prompt over the page. */
+.permission-prompt {
+  min-width: 300px;
+  padding: 14px 14px 12px;
+  border-radius: 12px;
+  border: 1px solid #333332;
+  background: #1f1f1f;
+  color: #efefeb;
+  box-shadow: 0 10px 28px alpha(black, 0.5);
+}
+window.compositor-glass .permission-prompt {
+  background: rgba(22, 22, 24, .72);
+  backdrop-filter: blur(18px);
+}
+.permission-message { font-size: 14px; }
+.permission-prompt button {
+  min-height: 30px;
+  padding: 0 14px;
+  border-radius: 8px;
+  border: 1px solid #3a3a39;
+  background: #262626;
+  background-image: none;
+  color: #efefeb;
+  box-shadow: none;
+  text-shadow: none;
+  transition: background-color 120ms ease-out;
+}
+.permission-prompt button:hover { background: #303030; }
+.permission-prompt button.permission-allow { background: #efede6; border-color: #efede6; color: #191919; }
+.permission-prompt button.permission-allow:hover { background: #fffdf5; }
+
+/* Downloads panel, pulled out of the download line. */
+.downloads-panel { padding: 12px 12px 10px; color: #efefeb; }
+.downloads-heading { font-size: 14px; font-weight: 600; }
+.download-row { padding: 8px 4px 8px 6px; border-radius: 8px; transition: background-color 120ms ease-out; }
+.download-row:hover { background: alpha(white, 0.04); }
+.download-title { font-size: 13px; }
+.download-status { color: #a9a7a2; font-size: 12px; }
+.downloads-panel button.download-action {
+  min-height: 26px;
+  min-width: 26px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  background-image: none;
+  box-shadow: none;
+  text-shadow: none;
+  color: #c9c7c1;
+  font-size: 12px;
+  transition: background-color 120ms ease-out, color 120ms ease-out;
+}
+.downloads-panel button.download-action:hover { background: #2c2c2b; color: #efefeb; }

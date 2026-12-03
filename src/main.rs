@@ -9,9 +9,11 @@ mod extension;
 mod find;
 mod https;
 mod page_clip;
+mod permissions;
 mod preferences;
 mod privacy;
 mod progress;
+mod pull_panel;
 mod shortcuts;
 mod text_effect;
 mod web_store;
@@ -145,6 +147,8 @@ struct Browser {
     https_fallbacks: std::cell::RefCell<std::collections::HashMap<WebView, String>>,
     /// Addresses of recently closed tabs, newest last.
     closed: Rc<std::cell::RefCell<Vec<String>>>,
+    /// Prompt for camera, location and other permission requests.
+    prompt: Rc<permissions::Prompt>,
 }
 
 /// Remembers the address of a tab that is about to close.
@@ -819,6 +823,11 @@ impl Browser {
             if let Some(owner) = owner.upgrade() {
                 dns::configure(&owner.preferences.borrow().dns);
                 owner.refresh_https(None);
+                owner
+                    .preferences
+                    .borrow()
+                    .cookies
+                    .apply(&browsing_session());
                 let signals = owner.preferences.borrow().signals();
                 let views = owner.views();
                 privacy::update(&views, signals);
@@ -920,6 +929,12 @@ impl Browser {
             });
             self.find.watch(&view);
             let owner = Rc::downgrade(self);
+            view.connect_permission_request(move |view, request| {
+                owner
+                    .upgrade()
+                    .is_some_and(|owner| owner.prompt.handle(view, request, owner.active()))
+            });
+            let owner = Rc::downgrade(self);
             view.connect_decide_policy(move |view, decision, kind| {
                 kind == webkit6::PolicyDecisionType::NavigationAction
                     && owner
@@ -934,7 +949,12 @@ impl Browser {
             });
             let owner = Rc::downgrade(self);
             view.connect_load_changed(move |view, event| match event {
-                webkit6::LoadEvent::Committed => zoom::restore(view),
+                webkit6::LoadEvent::Committed => {
+                    zoom::restore(view);
+                    if let Some(owner) = owner.upgrade() {
+                        owner.prompt.drop_for(view, owner.active());
+                    }
+                }
                 webkit6::LoadEvent::Finished => {
                     if let Some(owner) = owner.upgrade() {
                         owner.https_requests.borrow_mut().remove(view);
@@ -1473,6 +1493,7 @@ fn main() -> Result<()> {
             https_requests: Default::default(),
             https_fallbacks: Default::default(),
             closed: Default::default(),
+            prompt: permissions::Prompt::new(),
             pages: gtk::Notebook::new(),
             address: gtk::Entry::builder()
                 .hexpand(false)
@@ -1482,6 +1503,8 @@ fn main() -> Result<()> {
         text_effect::attach(&b.address);
         dns::configure(&prefs.dns);
         privacy::install(prefs.signals());
+        permissions::install_notification_permissions();
+        prefs.cookies.apply(&browsing_session());
         b.refresh_https(None);
         let panel = gtk::Revealer::builder()
             .transition_type(gtk::RevealerTransitionType::SlideUp)
@@ -1706,6 +1729,7 @@ fn main() -> Result<()> {
                 if b.find.is_open() {
                     b.find.dismiss();
                 }
+                b.prompt.show_for(view.clone());
                 b.update_page_progress(view.as_ref(), false);
                 b.address.set_visible(view.is_some());
                 b.address
@@ -1778,6 +1802,7 @@ fn main() -> Result<()> {
         layout.set_child(Some(&b.pages));
         layout.add_overlay(&b.find.widget);
         layout.add_overlay(&b.zoom_badge.widget);
+        layout.add_overlay(&b.prompt.widget);
         let (dock, strip, dock_handle) =
             chrome::navigation_dock(&bar, &panel, &popover, &protection, &save_strip);
         let pin_action = gio::SimpleAction::new("pin-dock", None);
@@ -1858,7 +1883,64 @@ fn main() -> Result<()> {
         };
         let load_bar = Rc::new(progress::LoadBar::new());
         b.page_progress.replace(Some(load_bar.clone()));
-        let download_line = downloads::install(&browsing_session(), &strip);
+        let downloads = downloads::install(&browsing_session(), &strip);
+        let download_line = downloads.line.clone();
+        layout.add_overlay(&downloads.panel);
+        {
+            let window = window.downgrade();
+            let dock = dock.downgrade();
+            let shape = dock_handle.shape.downgrade();
+            downloads.set_geometry(move || {
+                let outside = window
+                    .upgrade()
+                    .is_some_and(|window| window.has_css_class("dock-outside"));
+                if outside {
+                    // Grow out of the line along the top of the dock, just
+                    // below the page.
+                    (shape.upgrade().map_or(360., |shape| shape.shown()), 10)
+                } else {
+                    // Grow out of the line along the bottom of the page,
+                    // above the toolbar when it is showing.
+                    (360., dock.upgrade().map_or(0, |dock| dock.height()) + 8)
+                }
+            });
+        }
+        downloads.attach_pull(&dock_handle.shape, Some(7.));
+        let downloads_action = gio::SimpleAction::new("downloads", None);
+        let toggle = downloads.clone();
+        downloads_action.connect_activate(move |_, _| toggle.toggle());
+        window.add_action(&downloads_action);
+        let escape = gtk::EventControllerKey::new();
+        escape.set_propagation_phase(gtk::PropagationPhase::Capture);
+        let open = downloads.clone();
+        escape.connect_key_pressed(move |_, key, _, _| {
+            if key == gtk::gdk::Key::Escape && open.is_open() {
+                open.close();
+                gtk::glib::Propagation::Stop
+            } else {
+                gtk::glib::Propagation::Proceed
+            }
+        });
+        window.add_controller(escape);
+        // A click on the page outside the panel closes it.
+        let outside_click = gtk::GestureClick::new();
+        outside_click.set_propagation_phase(gtk::PropagationPhase::Capture);
+        let open = downloads.clone();
+        let weak_layout = layout.downgrade();
+        outside_click.connect_pressed(move |_, _, x, y| {
+            if !open.is_open() {
+                return;
+            }
+            let inside = weak_layout.upgrade().is_some_and(|layout| {
+                open.panel.compute_bounds(&layout).is_some_and(|bounds| {
+                    bounds.contains_point(&gtk::graphene::Point::new(x as f32, y as f32))
+                })
+            });
+            if !inside {
+                open.close();
+            }
+        });
+        layout.add_controller(outside_click);
         strip.add_overlay(&save_strip);
         let place_dock: Rc<dyn Fn()> = {
             let load_bar = load_bar.clone();
@@ -2017,6 +2099,7 @@ mod tests {
             https_requests: Default::default(),
             https_fallbacks: Default::default(),
             closed: Default::default(),
+            prompt: permissions::Prompt::new(),
         };
         browser.pages.set_scrollable(true);
         let window = gtk::Window::builder()
@@ -2072,6 +2155,7 @@ mod tests {
             https_requests: Default::default(),
             https_fallbacks: Default::default(),
             closed: Default::default(),
+            prompt: permissions::Prompt::new(),
         });
         let window = gtk::Window::builder().child(&browser.pages).build();
         window.present();
@@ -2152,6 +2236,7 @@ mod tests {
             https_requests: Default::default(),
             https_fallbacks: Default::default(),
             closed: Default::default(),
+            prompt: permissions::Prompt::new(),
         });
         let window = gtk::Window::builder()
             .default_width(1050)
@@ -2204,6 +2289,7 @@ mod tests {
             https_requests: Default::default(),
             https_fallbacks: Default::default(),
             closed: Default::default(),
+            prompt: permissions::Prompt::new(),
         });
         let window = gtk::Window::builder()
             .default_width(1050)

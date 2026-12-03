@@ -1,6 +1,10 @@
-use gtk::{cairo, glib, prelude::*};
+use crate::{
+    chrome::{self, Icon},
+    pull_panel::PullPanel,
+};
+use gtk::{cairo, gio, glib, prelude::*};
 use std::{
-    cell::RefCell,
+    cell::{Cell, RefCell},
     path::{Path, PathBuf},
     rc::Rc,
     time::Instant,
@@ -38,7 +42,6 @@ struct Model {
     progress: f64,
     indeterminate: bool,
     error: bool,
-    hover: bool,
     epoch: Instant,
     ticking: bool,
 }
@@ -93,7 +96,6 @@ impl Model {
         self.progress = 0.0;
         self.indeterminate = false;
         self.error = false;
-        self.hover = false;
     }
 
     fn animating(&self, now: Instant) -> bool {
@@ -124,10 +126,7 @@ impl Model {
     }
 
     fn red(&self) -> f64 {
-        if self.hover && !self.active.is_empty()
-            || self.error
-            || self.finish.is_some_and(|finish| finish.red)
-        {
+        if self.error || self.finish.is_some_and(|finish| finish.red) {
             1.0
         } else {
             0.0
@@ -226,10 +225,6 @@ fn kick(model: &Rc<RefCell<Model>>) {
         area.set_visible(visible);
         if visible {
             area.queue_draw();
-        }
-        let hit = model.borrow().hit.upgrade();
-        if let Some(hit) = &hit {
-            hit.set_visible(visible && !model.borrow().active.is_empty());
         }
         if !animating {
             model.borrow_mut().ticking = false;
@@ -346,7 +341,6 @@ fn attach(model: &Rc<RefCell<Model>>, download: &Download) {
             let mut state = model.borrow_mut();
             state.active.retain(|item| item.download != *download);
             state.error = true;
-            state.hover = false;
             state.recompute();
             if state.active.is_empty() {
                 state.finish = Some(Finish {
@@ -359,36 +353,464 @@ fn attach(model: &Rc<RefCell<Model>>, download: &Download) {
     });
 }
 
-fn cancel(model: &Rc<RefCell<Model>>) {
-    let downloads: Vec<Download> = model
-        .borrow()
-        .active
-        .iter()
-        .map(|item| item.download.clone())
-        .collect();
-    if downloads.is_empty() {
-        return;
-    }
-    for download in downloads {
-        download.cancel();
-    }
-    {
-        let mut state = model.borrow_mut();
-        state.active.clear();
-        state.error = true;
-        state.hover = false;
-        state.progress = 0.0;
-        state.indeterminate = false;
-        state.finish = Some(Finish {
-            started: Instant::now(),
-            red: true,
-        });
-    }
-    kick(model);
+#[derive(Clone, Copy, PartialEq)]
+enum State {
+    Active,
+    Done,
+    Failed,
+    Cancelled,
 }
 
-/// Returns the progress line so the caller can move it into the dock.
-pub fn install(session: &NetworkSession, strip: &gtk::Overlay) -> gtk::DrawingArea {
+/// One download in the panel. The list lives only as long as the browser
+/// is open; nothing is written to disk.
+struct Item {
+    download: Download,
+    state: Cell<State>,
+    started: Instant,
+    path: RefCell<Option<PathBuf>>,
+    row: gtk::Box,
+    title: gtk::Label,
+    status: gtk::Label,
+    bar: gtk::DrawingArea,
+    fraction: Cell<f64>,
+    actions: gtk::Box,
+}
+
+fn size(bytes: u64) -> String {
+    const UNITS: [&str; 4] = ["B", "KB", "MB", "GB"];
+    let mut value = bytes as f64;
+    let mut unit = 0;
+    while value >= 1024. && unit < UNITS.len() - 1 {
+        value /= 1024.;
+        unit += 1;
+    }
+    if unit == 0 {
+        format!("{bytes} B")
+    } else {
+        format!("{value:.1} {}", UNITS[unit])
+    }
+}
+
+fn open_file(path: &Path) {
+    let uri = gio::File::for_path(path).uri();
+    if let Err(error) = gio::AppInfo::launch_default_for_uri(&uri, None::<&gio::AppLaunchContext>) {
+        eprintln!("Could not open {}: {error}", path.display());
+    }
+}
+
+/// Shows the file selected in the file manager, or opens its folder when
+/// the file manager does not support that.
+fn show_in_folder(path: &Path) {
+    let uri = gio::File::for_path(path).uri().to_string();
+    let folder = path.parent().map(Path::to_path_buf);
+    let fallback = move || {
+        if let Some(folder) = &folder {
+            open_file(folder);
+        }
+    };
+    let Ok(bus) = gio::bus_get_sync(gio::BusType::Session, None::<&gio::Cancellable>) else {
+        fallback();
+        return;
+    };
+    bus.call(
+        Some("org.freedesktop.FileManager1"),
+        "/org/freedesktop/FileManager1",
+        "org.freedesktop.FileManager1",
+        "ShowItems",
+        Some(&(vec![uri], "").to_variant()),
+        None,
+        gio::DBusCallFlags::NONE,
+        3000,
+        None::<&gio::Cancellable>,
+        move |result| {
+            if result.is_err() {
+                fallback();
+            }
+        },
+    );
+}
+
+/// Width of the line the panel grows from, and its distance from the bottom
+/// of the page.
+type Geometry = Box<dyn Fn() -> (f64, i32)>;
+
+/// The download line and the panel pulled out of it.
+pub struct Downloads {
+    /// The progress line, moved between the page edge and the dock.
+    pub line: gtk::DrawingArea,
+    /// The panel, shown over the bottom of the page.
+    pub panel: PullPanel,
+    hit: gtk::Box,
+    list: gtk::Box,
+    empty: gtk::Label,
+    items: RefCell<Vec<Rc<Item>>>,
+    target: Cell<f64>,
+    tick: RefCell<Option<gtk::TickCallbackId>>,
+    geometry: RefCell<Option<Geometry>>,
+}
+
+impl Downloads {
+    /// Tells the panel how wide the line it grows from is, and how far above
+    /// the bottom of the page it sits.
+    pub fn set_geometry(&self, geometry: impl Fn() -> (f64, i32) + 'static) {
+        self.geometry.replace(Some(Box::new(geometry)));
+    }
+
+    fn prepare(&self) {
+        if self.panel.progress() > 0. {
+            return;
+        }
+        if let Some(geometry) = self.geometry.borrow().as_ref() {
+            let (start, margin) = geometry();
+            self.panel.set_start_width(start);
+            self.panel.set_margin_bottom(margin);
+        }
+    }
+
+    pub fn is_open(&self) -> bool {
+        self.target.get() > 0.5
+    }
+
+    pub fn open(&self) {
+        self.prepare();
+        self.animate_to(1.);
+    }
+
+    pub fn close(&self) {
+        self.animate_to(0.);
+    }
+
+    pub fn toggle(&self) {
+        if self.is_open() {
+            self.close();
+        } else {
+            self.open();
+        }
+    }
+
+    fn stop(&self) {
+        if let Some(id) = self.tick.borrow_mut().take() {
+            id.remove();
+        }
+    }
+
+    fn animate_to(&self, target: f64) {
+        self.stop();
+        self.target.set(target);
+        let start = self.panel.progress();
+        if !self.panel.settings().is_gtk_enable_animations() || (start - target).abs() < 0.001 {
+            self.panel.set_progress(target);
+            return;
+        }
+        let duration = if target > start { 0.34 } else { 0.22 };
+        let started = Instant::now();
+        let id = self.panel.add_tick_callback(move |panel, _| {
+            let t = (started.elapsed().as_secs_f64() / duration).min(1.);
+            let eased = 1. - (1. - t).powi(3);
+            panel.set_progress(start + (target - start) * eased);
+            if t >= 1. {
+                glib::ControlFlow::Break
+            } else {
+                glib::ControlFlow::Continue
+            }
+        });
+        self.tick.replace(Some(id));
+    }
+
+    fn panel_height(&self) -> f64 {
+        let width = self.panel.width().max(360);
+        f64::from(
+            self.panel
+                .measure(gtk::Orientation::Vertical, width)
+                .1
+                .max(1),
+        )
+    }
+
+    /// Lets the panel be pulled out of `widget` by dragging up, or opened and
+    /// closed by clicking it. With `band`, only presses within that many
+    /// pixels of the widget's top edge count, so the rest of it keeps
+    /// working normally.
+    pub fn attach_pull(self: &Rc<Self>, widget: &impl IsA<gtk::Widget>, band: Option<f64>) {
+        let drag = gtk::GestureDrag::new();
+        if band.is_some() {
+            drag.set_propagation_phase(gtk::PropagationPhase::Capture);
+        }
+        let start = Rc::new(Cell::new(0.));
+        let moved = Rc::new(Cell::new(0.));
+        let owner = Rc::downgrade(self);
+        let (begin_start, begin_moved) = (start.clone(), moved.clone());
+        drag.connect_drag_begin(move |gesture, _, y| {
+            let Some(owner) = owner.upgrade() else {
+                return;
+            };
+            if band.is_some_and(|band| y > band) || owner.items.borrow().is_empty() {
+                gesture.set_state(gtk::EventSequenceState::Denied);
+                return;
+            }
+            gesture.set_state(gtk::EventSequenceState::Claimed);
+            owner.stop();
+            owner.prepare();
+            begin_start.set(owner.panel.progress());
+            begin_moved.set(0.);
+        });
+        let owner = Rc::downgrade(self);
+        let (update_start, update_moved) = (start.clone(), moved.clone());
+        drag.connect_drag_update(move |_, _, dy| {
+            let Some(owner) = owner.upgrade() else {
+                return;
+            };
+            update_moved.set(f64::max(update_moved.get(), dy.abs()));
+            if update_moved.get() < 4. {
+                return;
+            }
+            let progress = update_start.get() - dy / owner.panel_height();
+            owner.target.set(progress);
+            owner.panel.set_progress(progress);
+        });
+        let owner = Rc::downgrade(self);
+        drag.connect_drag_end(move |_, _, dy| {
+            let Some(owner) = owner.upgrade() else {
+                return;
+            };
+            if moved.get() < 4. {
+                if start.get() > 0.5 {
+                    owner.close();
+                } else {
+                    owner.open();
+                }
+                return;
+            }
+            let progress = owner.panel.progress();
+            // Follow the direction of the drag once it has gone a little way.
+            if (dy < 0. && progress > 0.2) || progress > 0.6 {
+                owner.open();
+            } else {
+                owner.close();
+            }
+        });
+        widget.add_controller(drag);
+    }
+
+    fn refresh_list(&self) {
+        let has_items = !self.items.borrow().is_empty();
+        self.list.set_visible(has_items);
+        self.empty.set_visible(!has_items);
+        self.hit.set_visible(has_items);
+    }
+
+    fn update(item: &Item) {
+        let download = &item.download;
+        let received = download.received_data_length();
+        let total = download
+            .response()
+            .map(|response| response.content_length())
+            .filter(|total| *total > 0);
+        let text = match item.state.get() {
+            State::Active => {
+                let seconds = item.started.elapsed().as_secs_f64().max(0.5);
+                let speed = size((received as f64 / seconds) as u64);
+                match total {
+                    Some(total) => format!("{} of {} · {speed}/s", size(received), size(total)),
+                    None => format!("{} · {speed}/s", size(received)),
+                }
+            }
+            State::Done => format!("{} · Done", size(total.unwrap_or(received))),
+            State::Failed => "Failed".to_owned(),
+            State::Cancelled => "Cancelled".to_owned(),
+        };
+        item.status.set_label(&text);
+        item.fraction.set(match (item.state.get(), total) {
+            (State::Active, Some(total)) => (received as f64 / total as f64).clamp(0., 1.),
+            _ => 0.,
+        });
+        item.bar.set_visible(item.state.get() == State::Active);
+        item.bar.queue_draw();
+    }
+
+    fn set_actions(self: &Rc<Self>, item: &Rc<Item>) {
+        while let Some(child) = item.actions.first_child() {
+            item.actions.remove(&child);
+        }
+        let text_button = |label: &str| {
+            let button = gtk::Button::with_label(label);
+            button.add_css_class("download-action");
+            button.set_valign(gtk::Align::Center);
+            button
+        };
+        match item.state.get() {
+            State::Active => {
+                let cancel = chrome::button(Icon::Close, "Cancel download");
+                cancel.add_css_class("download-action");
+                cancel.set_valign(gtk::Align::Center);
+                let download = item.download.clone();
+                cancel.connect_clicked(move |_| download.cancel());
+                item.actions.append(&cancel);
+            }
+            State::Done => {
+                let open = text_button("Open");
+                let path = item.path.borrow().clone();
+                open.connect_clicked(move |_| {
+                    if let Some(path) = &path {
+                        open_file(path);
+                    }
+                });
+                let show = text_button("Show");
+                let path = item.path.borrow().clone();
+                show.connect_clicked(move |_| {
+                    if let Some(path) = &path {
+                        show_in_folder(path);
+                    }
+                });
+                item.actions.append(&open);
+                item.actions.append(&show);
+            }
+            State::Failed | State::Cancelled => {
+                let remove = chrome::button(Icon::Close, "Remove from list");
+                remove.add_css_class("download-action");
+                remove.set_valign(gtk::Align::Center);
+                let owner = Rc::downgrade(self);
+                let target = Rc::downgrade(item);
+                remove.connect_clicked(move |_| {
+                    if let (Some(owner), Some(item)) = (owner.upgrade(), target.upgrade()) {
+                        owner.remove(&item);
+                    }
+                });
+                item.actions.append(&remove);
+            }
+        }
+    }
+
+    fn remove(&self, item: &Rc<Item>) {
+        self.list.remove(&item.row);
+        self.items
+            .borrow_mut()
+            .retain(|other| !Rc::ptr_eq(other, item));
+        self.refresh_list();
+        if self.items.borrow().is_empty() {
+            self.close();
+        }
+    }
+
+    fn clear(&self) {
+        let finished: Vec<Rc<Item>> = self
+            .items
+            .borrow()
+            .iter()
+            .filter(|item| item.state.get() != State::Active)
+            .cloned()
+            .collect();
+        for item in &finished {
+            self.remove(item);
+        }
+    }
+
+    fn add(self: &Rc<Self>, download: &Download) {
+        let title = gtk::Label::new(Some("Download"));
+        title.set_xalign(0.);
+        title.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
+        title.set_max_width_chars(30);
+        title.add_css_class("download-title");
+        let status = gtk::Label::new(Some("Starting…"));
+        status.set_xalign(0.);
+        status.add_css_class("download-status");
+        let bar = gtk::DrawingArea::new();
+        bar.set_content_height(2);
+        let actions = gtk::Box::new(gtk::Orientation::Horizontal, 4);
+        let text = gtk::Box::new(gtk::Orientation::Vertical, 3);
+        text.set_hexpand(true);
+        text.append(&title);
+        text.append(&status);
+        text.append(&bar);
+        let row = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+        row.add_css_class("download-row");
+        row.append(&text);
+        row.append(&actions);
+        let item = Rc::new(Item {
+            download: download.clone(),
+            state: Cell::new(State::Active),
+            started: Instant::now(),
+            path: RefCell::new(None),
+            row,
+            title,
+            status,
+            bar,
+            fraction: Cell::new(0.),
+            actions,
+        });
+        let drawn = Rc::downgrade(&item);
+        item.bar.set_draw_func(move |_, cr, width, height| {
+            let Some(item) = drawn.upgrade() else {
+                return;
+            };
+            let (width, height) = (f64::from(width), f64::from(height));
+            cr.set_source_rgba(1., 1., 1., 0.08);
+            cr.rectangle(0., 0., width, height);
+            let _ = cr.fill();
+            cr.set_source_rgb(BLUE.0, BLUE.1, BLUE.2);
+            cr.rectangle(0., 0., width * item.fraction.get(), height);
+            let _ = cr.fill();
+        });
+        if let Some(name) = download
+            .response()
+            .and_then(|response| response.suggested_filename())
+        {
+            item.title.set_label(&safe_name(&name));
+        }
+        let weak = Rc::downgrade(&item);
+        download.connect_created_destination(move |_, destination| {
+            if let Some(item) = weak.upgrade() {
+                let path = glib::filename_from_uri(destination)
+                    .map(|(path, _)| path)
+                    .unwrap_or_else(|_| PathBuf::from(destination));
+                if let Some(name) = path.file_name().and_then(|name| name.to_str()) {
+                    item.title.set_label(name);
+                }
+                item.path.replace(Some(path));
+            }
+        });
+        let weak = Rc::downgrade(&item);
+        download.connect_received_data(move |_, _| {
+            if let Some(item) = weak.upgrade() {
+                Self::update(&item);
+            }
+        });
+        let owner = Rc::downgrade(self);
+        let weak = Rc::downgrade(&item);
+        download.connect_failed(move |_, error| {
+            if let (Some(owner), Some(item)) = (owner.upgrade(), weak.upgrade()) {
+                item.state
+                    .set(if error.matches(webkit6::DownloadError::CancelledByUser) {
+                        State::Cancelled
+                    } else {
+                        State::Failed
+                    });
+                Self::update(&item);
+                owner.set_actions(&item);
+            }
+        });
+        let owner = Rc::downgrade(self);
+        let weak = Rc::downgrade(&item);
+        download.connect_finished(move |_| {
+            if let (Some(owner), Some(item)) = (owner.upgrade(), weak.upgrade())
+                && item.state.get() == State::Active
+            {
+                item.state.set(State::Done);
+                Self::update(&item);
+                owner.set_actions(&item);
+            }
+        });
+        self.set_actions(&item);
+        Self::update(&item);
+        self.list.prepend(&item.row);
+        self.items.borrow_mut().push(item);
+        self.refresh_list();
+    }
+}
+
+/// Sets up the download line in `strip` and the panel. The caller places
+/// `panel` over the page and calls `set_geometry`.
+pub fn install(session: &NetworkSession, strip: &gtk::Overlay) -> Rc<Downloads> {
     let area = gtk::DrawingArea::new();
     area.set_hexpand(true);
     area.set_valign(gtk::Align::End);
@@ -402,6 +824,7 @@ pub fn install(session: &NetworkSession, strip: &gtk::Overlay) -> gtk::DrawingAr
     hit.set_hexpand(true);
     hit.set_visible(false);
     hit.set_cursor_from_name(Some("pointer"));
+    hit.set_tooltip_text(Some("Downloads"));
     hit.add_css_class("download-hit");
     strip.add_overlay(&hit);
 
@@ -414,7 +837,6 @@ pub fn install(session: &NetworkSession, strip: &gtk::Overlay) -> gtk::DrawingAr
         progress: 0.0,
         indeterminate: false,
         error: false,
-        hover: false,
         epoch: Instant::now(),
         ticking: false,
     }));
@@ -434,35 +856,66 @@ pub fn install(session: &NetworkSession, strip: &gtk::Overlay) -> gtk::DrawingAr
         draw_bar(cr, width, height, band, &state, now, state.alpha(now));
     });
 
-    let motion = gtk::EventControllerMotion::new();
-    let state = model.clone();
-    motion.connect_enter(move |_, _, _| {
-        state.borrow_mut().hover = true;
-        if let Some(area) = state.borrow().area.upgrade() {
-            area.queue_draw();
-        }
-    });
-    let state = model.clone();
-    motion.connect_leave(move |_| {
-        state.borrow_mut().hover = false;
-        if let Some(area) = state.borrow().area.upgrade() {
-            area.queue_draw();
-        }
-    });
-    hit.add_controller(motion);
+    let heading = gtk::Label::new(Some("Downloads"));
+    heading.set_xalign(0.);
+    heading.set_hexpand(true);
+    heading.add_css_class("downloads-heading");
+    let clear = gtk::Button::with_label("Clear");
+    clear.add_css_class("download-action");
+    let header = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    header.append(&heading);
+    header.append(&clear);
+    let list = gtk::Box::new(gtk::Orientation::Vertical, 2);
+    let scroller = gtk::ScrolledWindow::builder()
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .propagate_natural_height(true)
+        .max_content_height(300)
+        .child(&list)
+        .build();
+    let empty = gtk::Label::new(Some("Nothing downloaded since the browser opened."));
+    empty.set_xalign(0.);
+    empty.add_css_class("dim-label");
+    let content = gtk::Box::new(gtk::Orientation::Vertical, 8);
+    content.add_css_class("downloads-panel");
+    content.set_width_request(360);
+    content.append(&header);
+    content.append(&scroller);
+    content.append(&empty);
+    let panel = PullPanel::new(&content);
+    panel.set_halign(gtk::Align::Center);
+    panel.set_valign(gtk::Align::End);
 
-    let state = model.clone();
-    let press = gtk::GestureClick::new();
-    press.connect_released(move |_, _, _, _| cancel(&state));
-    hit.add_controller(press);
+    let downloads = Rc::new(Downloads {
+        line: area.clone(),
+        panel,
+        hit: hit.clone(),
+        list,
+        empty,
+        items: Default::default(),
+        target: Cell::new(0.),
+        tick: Default::default(),
+        geometry: Default::default(),
+    });
+    downloads.refresh_list();
+    downloads.attach_pull(&hit, None);
+    let owner = Rc::downgrade(&downloads);
+    clear.connect_clicked(move |_| {
+        if let Some(owner) = owner.upgrade() {
+            owner.clear();
+        }
+    });
 
     let weak = Rc::downgrade(&model);
+    let owner = Rc::downgrade(&downloads);
     session.connect_download_started(move |_, download| {
         if let Some(model) = weak.upgrade() {
             enqueue(&model, download);
         }
+        if let Some(owner) = owner.upgrade() {
+            owner.add(download);
+        }
     });
-    area
+    downloads
 }
 
 fn draw_bar(

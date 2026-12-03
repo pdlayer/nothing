@@ -44,6 +44,7 @@ pub struct Preferences {
     /// Send Do Not Track. Separate from GPC because DNT is rarely sent any
     /// more and adds to the browser's fingerprint.
     pub dnt: bool,
+    pub cookies: crate::privacy::CookiePolicy,
     pub dns: crate::dns::DnsSettings,
     /// Keyboard shortcuts changed from their defaults, by action name.
     pub shortcuts: crate::shortcuts::Overrides,
@@ -57,6 +58,7 @@ impl Default for Preferences {
             https_only: false,
             gpc: true,
             dnt: false,
+            cookies: crate::privacy::CookiePolicy::default(),
             dns: crate::dns::DnsSettings::default(),
             shortcuts: crate::shortcuts::Overrides::default(),
         }
@@ -279,6 +281,65 @@ impl Preferences {
         );
         privacy.append(&section);
 
+        let cookie_choice = Rc::new(std::cell::Cell::new(
+            crate::privacy::CookiePolicy::ALL
+                .iter()
+                .position(|policy| *policy == state.borrow().cookies)
+                .unwrap_or(1),
+        ));
+        let cookie_hint = gtk::Label::new(Some(state.borrow().cookies.hint()));
+        cookie_hint.set_xalign(0.);
+        cookie_hint.set_wrap(true);
+        cookie_hint.set_max_width_chars(52);
+        cookie_hint.add_css_class("dim-label");
+        let on_cookies: LateCallback = Default::default();
+        let cookie_labels: Vec<&'static str> = crate::privacy::CookiePolicy::ALL
+            .iter()
+            .map(|policy| policy.label())
+            .collect();
+        let cookie_menu = {
+            let chosen = cookie_choice.clone();
+            let hint = cookie_hint.downgrade();
+            let on_cookies = on_cookies.clone();
+            dropdown(
+                &cookie_labels,
+                cookie_choice.get(),
+                Rc::new(move |index| {
+                    chosen.set(index);
+                    if let (Some(hint), Some(policy)) =
+                        (hint.upgrade(), crate::privacy::CookiePolicy::ALL.get(index))
+                    {
+                        hint.set_label(policy.hint());
+                    }
+                    let callback = on_cookies.borrow().clone();
+                    if let Some(callback) = callback {
+                        callback();
+                    }
+                }),
+            )
+        };
+        cookie_menu.update_property(&[gtk::accessible::Property::Label("Cookies")]);
+        let section = gtk::Box::new(gtk::Orientation::Vertical, 8);
+        let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+        let label = gtk::Label::new(Some("Cookies and tracking"));
+        label.set_xalign(0.);
+        label.set_hexpand(true);
+        row.append(&label);
+        row.append(&cookie_menu);
+        section.append(&row);
+        section.append(&cookie_hint);
+        privacy.append(&section);
+        privacy.append(&crate::permissions::settings_section());
+        let selected_cookies = {
+            let chosen = cookie_choice.clone();
+            move || {
+                crate::privacy::CookiePolicy::ALL
+                    .get(chosen.get())
+                    .copied()
+                    .unwrap_or_default()
+            }
+        };
+
         let saved_dns = state.borrow().dns.clone();
         let labels: Vec<&str> = crate::dns::Provider::ALL
             .iter()
@@ -422,6 +483,7 @@ impl Preferences {
             let status = status.downgrade();
             let https_only = https_only.downgrade();
             let gpc = gpc.downgrade();
+            let selected_cookies = selected_cookies.clone();
             let dnt = dnt.downgrade();
             let encrypted = encrypted.downgrade();
             let custom = custom.downgrade();
@@ -453,6 +515,7 @@ impl Preferences {
                             || https_only.is_active() != saved.https_only
                             || gpc.is_active() != saved.gpc
                             || dnt.is_active() != saved.dnt
+                            || selected_cookies() != saved.cookies
                             || selected_provider() != saved.dns.provider
                             || encrypted.is_active() != saved.dns.encrypted
                             || custom.text().trim() != saved.dns.custom,
@@ -469,6 +532,8 @@ impl Preferences {
         gpc.connect_active_notify(move |_| on_edit());
         let on_edit = refresh.clone();
         dnt.connect_active_notify(move |_| on_edit());
+        let on_edit = refresh.clone();
+        on_cookies.replace(Some(Rc::new(move || on_edit())));
         let on_edit = refresh.clone();
         let relayout = layout_dns.clone();
         on_provider.replace(Some(Rc::new(move || {
@@ -531,6 +596,7 @@ impl Preferences {
                     https_only: https_only.is_active(),
                     gpc: gpc.is_active(),
                     dnt: dnt.is_active(),
+                    cookies: selected_cookies(),
                     dns,
                     shortcuts: state.borrow().shortcuts.clone(),
                 };

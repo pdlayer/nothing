@@ -8,10 +8,61 @@
 //! Headers are added by the web process extension in web_extension.c.
 
 use gtk::{gio, glib, prelude::*};
+use serde::{Deserialize, Serialize};
 use webkit6::{UserContentManager, UserScript, WebView, prelude::*};
 
 const EXTENSION: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/libnothing-web-extension.so"));
 const MESSAGE: &str = "nothing.privacy-signals";
+
+/// How cookies and cross-site tracking are handled.
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Serialize)]
+pub enum CookiePolicy {
+    /// Accept all cookies and turn off tracking prevention.
+    AllowAll,
+    /// Block third-party cookies and turn on WebKit's Intelligent Tracking
+    /// Prevention, which also limits first-party storage of known trackers.
+    #[default]
+    BlockTrackers,
+    /// Accept no cookies at all. Most sign-ins stop working.
+    BlockAll,
+}
+
+impl CookiePolicy {
+    pub const ALL: [Self; 3] = [Self::AllowAll, Self::BlockTrackers, Self::BlockAll];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::AllowAll => "Allow all",
+            Self::BlockTrackers => "Block trackers",
+            Self::BlockAll => "Block all",
+        }
+    }
+
+    pub fn hint(self) -> &'static str {
+        match self {
+            Self::AllowAll => {
+                "Sites and the services they embed can set cookies and follow you across sites."
+            }
+            Self::BlockTrackers => {
+                "Blocks third-party cookies and turns on Intelligent Tracking Prevention, which also limits the data known trackers keep in your browser."
+            }
+            Self::BlockAll => {
+                "Sites cannot keep any cookies, so most sign-ins and saved settings stop working."
+            }
+        }
+    }
+
+    pub fn apply(self, session: &webkit6::NetworkSession) {
+        session.set_itp_enabled(self != Self::AllowAll);
+        if let Some(cookies) = session.cookie_manager() {
+            cookies.set_accept_policy(match self {
+                Self::AllowAll => webkit6::CookieAcceptPolicy::Always,
+                Self::BlockTrackers => webkit6::CookieAcceptPolicy::NoThirdParty,
+                Self::BlockAll => webkit6::CookieAcceptPolicy::Never,
+            });
+        }
+    }
+}
 
 /// Which signals to send.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]

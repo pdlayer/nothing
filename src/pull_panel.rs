@@ -1,0 +1,141 @@
+//! A panel that is pulled out of a progress line.
+//!
+//! At progress 0 it is the line itself: as wide as the line and a few pixels
+//! tall, in the line's colour. As progress grows it stretches upwards into a
+//! rounded panel, its colour fades to the panel background and its content
+//! fades in. Only drawing changes with progress, so dragging or animating it
+//! never relays out the page.
+use gtk::{gdk, glib, graphene, gsk, prelude::*, subclass::prelude::*};
+use std::cell::Cell;
+
+const LINE: f32 = 3.;
+const RADIUS: f32 = 14.;
+const LINE_COLOUR: (f32, f32, f32) = (0.20, 0.46, 0.96);
+
+mod imp {
+    use super::*;
+
+    #[derive(Default)]
+    pub struct PullPanel {
+        pub progress: Cell<f64>,
+        pub start_width: Cell<f64>,
+    }
+
+    #[glib::object_subclass]
+    impl ObjectSubclass for PullPanel {
+        const NAME: &'static str = "NothingPullPanel";
+        type Type = super::PullPanel;
+        type ParentType = gtk::Widget;
+    }
+    impl ObjectImpl for PullPanel {
+        fn dispose(&self) {
+            if let Some(child) = self.obj().first_child() {
+                child.unparent();
+            }
+        }
+    }
+    impl WidgetImpl for PullPanel {
+        fn measure(&self, orientation: gtk::Orientation, for_size: i32) -> (i32, i32, i32, i32) {
+            self.obj()
+                .first_child()
+                .map_or((0, 0, -1, -1), |child| child.measure(orientation, for_size))
+        }
+        fn size_allocate(&self, width: i32, height: i32, baseline: i32) {
+            if let Some(child) = self.obj().first_child() {
+                child.allocate(width, height, baseline, None);
+            }
+        }
+        fn snapshot(&self, snapshot: &gtk::Snapshot) {
+            let widget = self.obj();
+            let Some(child) = widget.first_child() else {
+                return;
+            };
+            let p = self.progress.get().clamp(0., 1.) as f32;
+            if p <= 0. {
+                return;
+            }
+            let width = widget.width() as f32;
+            let height = widget.height() as f32;
+            let start = self.start_width.get() as f32;
+            let start = if start > 0. { start.min(width) } else { width };
+            let shown_width = start + (width - start) * p;
+            let shown_height = LINE + (height - LINE) * p;
+            let rect = graphene::Rect::new(
+                (width - shown_width) / 2.,
+                height - shown_height,
+                shown_width,
+                shown_height,
+            );
+            let radius = (1.5 + (RADIUS - 1.5) * p).min(shown_height / 2.);
+            let shape = gsk::RoundedRect::from_rect(rect, radius);
+            let glass = widget
+                .root()
+                .is_some_and(|root| root.has_css_class("compositor-glass"));
+            let (panel, alpha) = if glass {
+                ((22. / 255., 22. / 255., 24. / 255.), 0.86)
+            } else {
+                ((31. / 255., 31. / 255., 31. / 255.), 1.)
+            };
+            // The line's colour gives way to the panel's in the first third.
+            let t = (p * 3.).min(1.);
+            let mix = |a: f32, b: f32| a + (b - a) * t;
+            let background = gdk::RGBA::new(
+                mix(LINE_COLOUR.0, panel.0),
+                mix(LINE_COLOUR.1, panel.1),
+                mix(LINE_COLOUR.2, panel.2),
+                mix(1., alpha),
+            );
+            snapshot.append_outset_shadow(
+                &shape,
+                &gdk::RGBA::new(0., 0., 0., 0.45 * p),
+                0.,
+                8.,
+                0.,
+                24.,
+            );
+            snapshot.push_rounded_clip(&shape);
+            snapshot.append_color(&background, &rect);
+            let content = ((p - 0.45) / 0.55).clamp(0., 1.);
+            if content > 0. {
+                snapshot.push_opacity(f64::from(content));
+                widget.snapshot_child(&child, snapshot);
+                snapshot.pop();
+            }
+            snapshot.pop();
+            let edge = gdk::RGBA::new(1., 1., 1., 0.08 * p);
+            snapshot.append_border(&shape, &[1.; 4], &[edge; 4]);
+        }
+    }
+}
+
+glib::wrapper! {
+    pub struct PullPanel(ObjectSubclass<imp::PullPanel>) @extends gtk::Widget,
+        @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget;
+}
+
+impl PullPanel {
+    pub fn new(child: &impl IsA<gtk::Widget>) -> Self {
+        let widget: Self = glib::Object::new();
+        child.set_parent(&widget);
+        widget.set_visible(false);
+        widget
+    }
+
+    pub fn progress(&self) -> f64 {
+        self.imp().progress.get()
+    }
+
+    /// 0 is the line, 1 the open panel.
+    pub fn set_progress(&self, progress: f64) {
+        let progress = progress.clamp(0., 1.);
+        self.imp().progress.set(progress);
+        self.set_visible(progress > 0.);
+        self.set_can_target(progress > 0.98);
+        self.queue_draw();
+    }
+
+    /// Width of the line the panel grows out of.
+    pub fn set_start_width(&self, width: f64) {
+        self.imp().start_width.set(width);
+    }
+}
