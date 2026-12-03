@@ -27,6 +27,11 @@ mod imp {
         pub shown: Cell<f64>,
         /// Whether to draw the rounded dock.
         pub styled: Cell<bool>,
+        /// Empty widget whose CSS backdrop-filter asks the compositor to blur
+        /// what is behind the dock. GTK derives the blur region from the
+        /// visible part of that node, so it is drawn inside the dock's
+        /// animated rounded clip and the region follows the shape.
+        pub frost: std::cell::OnceCell<gtk::Widget>,
     }
 
     #[glib::object_subclass]
@@ -37,7 +42,7 @@ mod imp {
     }
     impl ObjectImpl for DockClip {
         fn dispose(&self) {
-            if let Some(child) = self.obj().first_child() {
+            while let Some(child) = self.obj().first_child() {
                 child.unparent();
             }
         }
@@ -70,6 +75,9 @@ mod imp {
                 child.allocate(inner, height, baseline, Some(transform));
             };
             place(offset);
+            if let Some(frost) = self.frost.get() {
+                frost.allocate(width, height, -1, None);
+            }
             // HeaderBar lays its start and end boxes out with uneven margins
             // even when one side is empty, so the buttons sat off-centre in
             // the dock. Centre what is actually visible instead.
@@ -110,8 +118,13 @@ mod imp {
                 0.,
                 14.,
             );
+            snapshot.push_rounded_clip(&shape);
+            if glass && let Some(frost) = self.frost.get() {
+                widget.snapshot_child(frost, snapshot);
+            }
+            snapshot.pop();
             if glass {
-                crate::frost::paint(snapshot, &shape, 0.58, 1.);
+                crate::frost::paint(snapshot, &shape, 0.44, 1.);
             }
             snapshot.push_rounded_clip(&shape);
             if !glass {
@@ -173,6 +186,13 @@ impl DockClip {
         let widget: Self = glib::Object::new();
         widget.add_css_class("dock-pill");
         child.set_parent(&widget);
+        // Added after the content so first_child() stays the content.
+        let frost = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        frost.add_css_class("dock-frost");
+        frost.set_can_target(false);
+        frost.set_can_focus(false);
+        frost.set_parent(&widget);
+        let _ = widget.imp().frost.set(frost.upcast());
         widget
     }
 
