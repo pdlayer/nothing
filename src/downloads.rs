@@ -948,9 +948,18 @@ impl Downloads {
             cr.set_source_rgba(1., 1., 1., 0.08);
             cr.rectangle(0., 0., width, height);
             let _ = cr.fill();
-            cr.set_source_rgb(BLUE.0, BLUE.1, BLUE.2);
-            cr.rectangle(0., 0., width * item.fraction.get(), height);
-            let _ = cr.fill();
+            let right = width * item.fraction.get();
+            let fade = 24_f64.min(width - right);
+            crate::chrome::fill_feathered(
+                cr,
+                0.,
+                right,
+                0.,
+                height,
+                (BLUE.0, BLUE.1, BLUE.2, 1.),
+                0.,
+                fade,
+            );
         });
         if let Some(name) = download
             .response()
@@ -1216,9 +1225,25 @@ fn draw_bar(
     } else {
         (0.0, width * state.progress)
     };
-    cr.set_source_rgba(color.0, color.1, color.2, alpha);
-    cr.rectangle(fill_left, height - band, fill_right - fill_left, band);
-    let _ = cr.fill();
+    // Soft moving ends: the leading end of a determinate line, both ends of
+    // the sweeping band. An end at the edge of the line is hard.
+    let feather = crate::chrome::FEATHER;
+    let fade_left = if state.indeterminate {
+        feather.min(fill_left)
+    } else {
+        0.
+    };
+    let fade_right = feather.min(width - fill_right);
+    crate::chrome::fill_feathered(
+        cr,
+        fill_left,
+        fill_right,
+        height - band,
+        band,
+        (color.0, color.1, color.2, alpha),
+        fade_left,
+        fade_right,
+    );
 }
 
 #[cfg(test)]

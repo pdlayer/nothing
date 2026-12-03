@@ -43,17 +43,16 @@ impl LoadBar {
                 return;
             }
             let (width, height) = (f64::from(width), f64::from(height));
-            // Pure white, after the Nothing palette.
-            cr.set_source_rgba(1., 1., 1., alpha);
             if drawn.rounded.get() {
                 // A line along the dock's outline: across the top and down
                 // around both rounded corners.
                 crate::chrome::clip_to_dock_edge(cr, width, height);
-                cr.rectangle(0., 0., width * shown, height);
-            } else {
-                cr.rectangle(0., 0., width * shown, height);
             }
-            let _ = cr.fill();
+            // Pure white, after the Nothing palette. The growing end is
+            // soft, and hardens as the line reaches the far edge.
+            let right = width * shown;
+            let fade = crate::chrome::FEATHER.min(width - right);
+            crate::chrome::fill_feathered(cr, 0., right, 0., height, (1., 1., 1., alpha), 0., fade);
         });
         widget.set_valign(gtk::Align::End);
         widget.set_content_height(3);

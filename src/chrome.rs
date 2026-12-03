@@ -192,7 +192,14 @@ pub const DOCK_LINE: f64 = 2.5;
 /// Corner radius of the dock outside the window.
 pub const DOCK_RADIUS: f64 = 16.;
 
-fn rounded_path(cr: &gtk::cairo::Context, x: f64, y: f64, width: f64, height: f64, radius: f64) {
+pub fn rounded_path(
+    cr: &gtk::cairo::Context,
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+    radius: f64,
+) {
     let radius = radius.min(height / 2.).min(width / 2.).max(0.);
     let quarter = std::f64::consts::FRAC_PI_2;
     cr.new_sub_path();
@@ -207,6 +214,54 @@ fn rounded_path(cr: &gtk::cairo::Context, x: f64, y: f64, width: f64, height: f6
     );
     cr.arc(x + radius, y + radius, radius, 2. * quarter, 3. * quarter);
     cr.close_path();
+}
+
+/// Longest soft end on an indicator line, in pixels.
+pub const FEATHER: f64 = 40.;
+
+/// Fills a horizontal line from `left` to `right` whose ends can fade out
+/// over `fade_left` / `fade_right` pixels (0 for a hard end), so a line that
+/// grows or moves seems to come out of the surface instead of appearing from
+/// nowhere. The fade follows a smoothstep curve, which reads as a blur rather
+/// than a linear ramp.
+#[allow(clippy::too_many_arguments)]
+pub fn fill_feathered(
+    cr: &gtk::cairo::Context,
+    left: f64,
+    right: f64,
+    top: f64,
+    height: f64,
+    (r, g, b, a): (f64, f64, f64, f64),
+    fade_left: f64,
+    fade_right: f64,
+) {
+    let length = right - left;
+    if length <= 0. || a <= 0. {
+        return;
+    }
+    let gradient = gtk::cairo::LinearGradient::new(left, 0., right, 0.);
+    const STEPS: [f64; 6] = [0., 0.2, 0.4, 0.6, 0.8, 1.];
+    let ease = |t: f64| t * t * (3. - 2. * t);
+    let fade_left = fade_left.clamp(0., length / 2.);
+    let fade_right = fade_right.clamp(0., length / 2.);
+    if fade_left > 0. {
+        for t in STEPS {
+            gradient.add_color_stop_rgba(t * fade_left / length, r, g, b, a * ease(t));
+        }
+    } else {
+        gradient.add_color_stop_rgba(0., r, g, b, a);
+    }
+    if fade_right > 0. {
+        for t in STEPS {
+            gradient.add_color_stop_rgba(1. - t * fade_right / length, r, g, b, a * ease(t));
+        }
+    } else {
+        gradient.add_color_stop_rgba(1., r, g, b, a);
+    }
+    if cr.set_source(&gradient).is_ok() {
+        cr.rectangle(left, top, length, height);
+        let _ = cr.fill();
+    }
 }
 
 /// Restricts drawing to a thin band that runs along the dock's top edge and
@@ -275,16 +330,20 @@ pub fn save_strip(panel: &gtk::Revealer) -> (gtk::DrawingArea, std::rc::Rc<dyn F
     strip.set_draw_func(move |area, cr, width, height| {
         let (width, height) = (f64::from(width), f64::from(height));
         let filled = width * drawn.get();
-        cr.set_source_rgb(119. / 255., 187. / 255., 134. / 255.);
+        let colour = (119. / 255., 187. / 255., 134. / 255., 1.);
         if area.has_css_class("in-dock") {
             // Inside the dock the line shrinks towards the middle, so it stays
-            // centred on the dock and bends with both corners.
+            // centred on the dock and bends with both corners. Both ends move,
+            // so both are soft.
             clip_to_dock_edge(cr, width, height);
-            cr.rectangle((width - filled) / 2., 0., filled, height);
+            let fade = FEATHER.min((width - filled) / 2.);
+            let left = (width - filled) / 2.;
+            fill_feathered(cr, left, left + filled, 0., height, colour, fade, fade);
         } else {
-            cr.rectangle(width - filled, 0., filled, height);
+            // Anchored at the right; the moving left end is soft.
+            let fade = FEATHER.min(width - filled);
+            fill_feathered(cr, width - filled, width, 0., height, colour, fade, 0.);
         }
-        let _ = cr.fill();
     });
 
     let target = strip.downgrade();

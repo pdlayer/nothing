@@ -141,7 +141,8 @@ impl Preferences {
             cr.arc(x + radius, bottom - radius, radius, quarter, quarter * 2.);
             cr.arc(x + radius, radius, radius, quarter * 2., quarter * 3.);
             cr.close_path();
-            cr.set_source_rgb(56. / 255., 56. / 255., 54. / 255.);
+            // Neutral, so it sits on the glass without a warm cast.
+            cr.set_source_rgba(1., 1., 1., 0.08);
             let _ = cr.fill();
         });
         let overlay = gtk::Overlay::new();
@@ -803,11 +804,20 @@ fn sidebar(
         cr.arc(radius, bottom - radius, radius, quarter, quarter * 2.);
         cr.arc(radius, y + radius, radius, quarter * 2., quarter * 3.);
         cr.close_path();
-        cr.set_source_rgb(44. / 255., 44. / 255., 43. / 255.);
+        cr.set_source_rgba(1., 1., 1., 0.06);
         let _ = cr.fill();
-        cr.rectangle(0., y + segment * 0.28, 3., segment * 0.44);
-        cr.set_source_rgb(185. / 255., 182. / 255., 175. / 255.);
-        let _ = cr.fill();
+        // The mark sits inside the rounded fill instead of on its curved
+        // edge, with round caps and soft, blurred ends.
+        let top = y + segment * 0.22;
+        let length = segment * 0.56;
+        let gradient = gtk::cairo::LinearGradient::new(0., top, 0., top + length);
+        for (offset, alpha) in [(0., 0.), (0.3, 0.9), (0.5, 1.), (0.7, 0.9), (1., 0.)] {
+            gradient.add_color_stop_rgba(offset, 1., 1., 1., alpha);
+        }
+        crate::chrome::rounded_path(cr, 6., top, 3., length, 1.5);
+        if cr.set_source(&gradient).is_ok() {
+            let _ = cr.fill();
+        }
     });
     let overlay = gtk::Overlay::new();
     overlay.set_child(Some(&indicator));
