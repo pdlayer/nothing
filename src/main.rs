@@ -9,6 +9,7 @@ mod find;
 mod https;
 mod page_clip;
 mod preferences;
+mod progress;
 mod shortcuts;
 mod text_effect;
 mod web_store;
@@ -122,7 +123,7 @@ async fn wait_extension_document(view: &WebView, page: &url::Url) -> bool {
 }
 
 struct Browser {
-    page_progress: gtk::glib::WeakRef<gtk::DrawingArea>,
+    page_progress: std::cell::RefCell<Option<Rc<progress::LoadBar>>>,
     preferences: Rc<std::cell::RefCell<preferences::Preferences>>,
     pending_loads: std::cell::RefCell<Option<PendingLoads>>,
     filters: std::cell::RefCell<blocker::Filters>,
@@ -285,10 +286,17 @@ impl Browser {
         true
     }
 
-    fn update_page_progress(&self, view: Option<&WebView>) {
-        if let Some(strip) = self.page_progress.upgrade() {
-            strip.set_visible(view.is_some_and(|view| view.is_loading()));
-            strip.queue_draw();
+    /// Updates the load bar for the active page. `animate` is false when the
+    /// page itself changed, such as after switching tabs.
+    fn update_page_progress(&self, view: Option<&WebView>, animate: bool) {
+        if let Some(bar) = self.page_progress.borrow().as_ref() {
+            let loading = view.is_some_and(|view| view.is_loading());
+            let progress = view.map_or(0., |view| view.estimated_load_progress());
+            if animate {
+                bar.set(loading, progress);
+            } else {
+                bar.snap(loading, progress);
+            }
         }
     }
 
@@ -962,7 +970,7 @@ impl Browser {
                 if let Some(browser) = owner.upgrade()
                     && browser.active().as_ref() == Some(view)
                 {
-                    browser.update_page_progress(Some(view));
+                    browser.update_page_progress(Some(view), true);
                 }
             });
             let owner = Rc::downgrade(self);
@@ -970,7 +978,7 @@ impl Browser {
                 if let Some(browser) = owner.upgrade()
                     && browser.active().as_ref() == Some(view)
                 {
-                    browser.update_page_progress(Some(view));
+                    browser.update_page_progress(Some(view), true);
                 }
             });
             // Let the tab background show until WebKit commits its first document.
@@ -1686,7 +1694,7 @@ fn main() -> Result<()> {
                 if b.find.is_open() {
                     b.find.dismiss();
                 }
-                b.update_page_progress(view.as_ref());
+                b.update_page_progress(view.as_ref(), false);
                 b.address.set_visible(view.is_some());
                 b.address
                     .set_text(view.and_then(|v| v.uri()).as_deref().unwrap_or(""));
@@ -1836,7 +1844,12 @@ fn main() -> Result<()> {
                 );
             })
         };
+        let load_bar = Rc::new(progress::LoadBar::new());
+        b.page_progress.replace(Some(load_bar.clone()));
         let place_dock: Rc<dyn Fn()> = {
+            let load_bar = load_bar.clone();
+            let pill = dock_handle.pill.downgrade();
+            let strip = strip.downgrade();
             let window = window.downgrade();
             let root = root.downgrade();
             let layout = layout.downgrade();
@@ -1873,6 +1886,19 @@ fn main() -> Result<()> {
                         layout.add_overlay(&dock);
                     }
                 }
+                // The load bar sits inside the dock while it is outside the
+                // page, and along the page edge otherwise.
+                if let (Some(pill), Some(strip)) = (pill.upgrade(), strip.upgrade()) {
+                    let target = if outside { &pill } else { &strip };
+                    let line = &load_bar.widget;
+                    if line.parent().as_ref() != Some(target.upcast_ref()) {
+                        if let Some(current) = line.parent().and_downcast::<gtk::Overlay>() {
+                            current.remove_overlay(line);
+                        }
+                        target.add_overlay(line);
+                    }
+                    load_bar.set_rounded(outside);
+                }
                 set_outside(outside);
                 schedule_input();
             })
@@ -1894,26 +1920,6 @@ fn main() -> Result<()> {
         window.connect_default_height_notify(move |_| resized());
         let realized = schedule_input.clone();
         window.connect_realize(move |_| realized());
-        let progress = gtk::DrawingArea::new();
-        progress.set_valign(gtk::Align::End);
-        progress.set_content_height(3);
-        progress.set_can_target(false);
-        progress.set_visible(false);
-        let owner = Rc::downgrade(&b);
-        progress.set_draw_func(move |_, cr, width, height| {
-            if let Some(view) = owner.upgrade().and_then(|browser| browser.active()) {
-                cr.set_source_rgb(0.31, 0.58, 0.95);
-                cr.rectangle(
-                    0.,
-                    0.,
-                    f64::from(width) * view.estimated_load_progress(),
-                    f64::from(height),
-                );
-                let _ = cr.fill();
-            }
-        });
-        b.page_progress.set(Some(&progress));
-        strip.add_overlay(&progress);
         downloads::install(&browsing_session(), &strip);
         strip.add_overlay(&save_strip);
         window.present();

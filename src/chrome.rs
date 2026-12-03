@@ -305,6 +305,8 @@ pub struct DockHandle {
     /// Re-fits the dock after its contents change, such as the address field
     /// appearing or hiding.
     pub relayout: std::rc::Rc<dyn Fn()>,
+    /// The dock itself, for overlays drawn inside it.
+    pub pill: gtk::Overlay,
 }
 
 pub fn navigation_dock(
@@ -332,7 +334,10 @@ pub fn navigation_dock(
     let strip = gtk::Overlay::new();
     strip.set_child(Some(&edge));
     dock.append(&strip);
-    panel.set_child(Some(bar));
+    // The bar sits in an overlay so the load bar can be drawn inside the dock.
+    let pill = gtk::Overlay::new();
+    pill.set_child(Some(bar));
+    panel.set_child(Some(&pill));
     dock.append(panel);
 
     let pointer = gtk::EventControllerMotion::new();
@@ -390,7 +395,8 @@ pub fn navigation_dock(
     protection.connect_visible_notify(move |_| update());
     let update = refresh.clone();
     save_strip.connect_visible_notify(move |_| update());
-    let (set_outside, relayout) = outside_dock(&dock, &strip, bar, panel, always, refresh.clone());
+    let (set_outside, relayout) =
+        outside_dock(&dock, &strip, &pill, bar, panel, always, refresh.clone());
     let toggle_dock = dock.downgrade();
     let pin: Rc<dyn Fn()> = Rc::new(move || {
         pinned.set(!pinned.get());
@@ -410,6 +416,7 @@ pub fn navigation_dock(
             pin,
             set_outside,
             relayout,
+            pill,
         },
     )
 }
@@ -433,6 +440,7 @@ fn ease_out(t: f64) -> f64 {
 fn outside_dock(
     dock: &gtk::Box,
     strip: &gtk::Overlay,
+    pill: &gtk::Overlay,
     bar: &gtk::HeaderBar,
     panel: &gtk::Revealer,
     always: std::rc::Rc<std::cell::Cell<bool>>,
@@ -457,9 +465,12 @@ fn outside_dock(
     let layout = {
         let morph = morph.clone();
         let bar = bar.downgrade();
+        let pill = pill.downgrade();
         let strip = strip.downgrade();
         Rc::new(move || {
-            let (Some(bar), Some(strip)) = (bar.upgrade(), strip.upgrade()) else {
+            let (Some(bar), Some(pill), Some(strip)) =
+                (bar.upgrade(), pill.upgrade(), strip.upgrade())
+            else {
                 return;
             };
             let p = morph.progress.get().clamp(0., 1.);
@@ -468,10 +479,10 @@ fn outside_dock(
                 return;
             }
             let side = (((width - dock_width(&bar)) / 2.).max(GAP) * p).round() as i32;
-            bar.set_margin_start(side);
-            bar.set_margin_end(side);
-            bar.set_margin_bottom((6. * p).round() as i32);
-            // Load progress and download indicators line up with the dock.
+            pill.set_margin_start(side);
+            pill.set_margin_end(side);
+            pill.set_margin_bottom((6. * p).round() as i32);
+            // Download and save indicators line up with the dock.
             strip.set_margin_start(side);
             strip.set_margin_end(side);
         })
