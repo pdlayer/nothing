@@ -99,9 +99,9 @@ impl Preferences {
     }
 
     pub fn page(state: Rc<RefCell<Self>>, on_saved: Rc<dyn Fn()>) -> gtk::Box {
-        let general = gtk::Box::new(gtk::Orientation::Vertical, 24);
-        let privacy = gtk::Box::new(gtk::Orientation::Vertical, 24);
-        let network = gtk::Box::new(gtk::Orientation::Vertical, 24);
+        let general = gtk::Box::new(gtk::Orientation::Vertical, 10);
+        let privacy = gtk::Box::new(gtk::Orientation::Vertical, 10);
+        let network = gtk::Box::new(gtk::Orientation::Vertical, 10);
         let panel = gtk::Box::new(gtk::Orientation::Vertical, 24);
         panel.add_css_class("preferences-content");
         panel.set_halign(gtk::Align::Center);
@@ -116,6 +116,7 @@ impl Preferences {
         panel.append(&heading);
 
         let search = gtk::Box::new(gtk::Orientation::Vertical, 8);
+        search.add_css_class("preferences-card");
         let label = gtk::Label::new(Some("Default search engine"));
         label.set_xalign(0.);
         search.append(&label);
@@ -137,16 +138,20 @@ impl Preferences {
             let x = current.get() * (segment + 2.);
             let bottom = f64::from(height);
             let right = x + segment;
-            let radius = 6.;
+            let radius = bottom / 2.;
             let quarter = std::f64::consts::FRAC_PI_2;
             cr.arc(right - radius, radius, radius, -quarter, 0.);
             cr.arc(right - radius, bottom - radius, radius, 0., quarter);
             cr.arc(x + radius, bottom - radius, radius, quarter, quarter * 2.);
             cr.arc(x + radius, radius, radius, quarter * 2., quarter * 3.);
             cr.close_path();
-            // Neutral, so it sits on the glass without a warm cast.
-            let (r, g, b) = crate::theme::ink();
-            cr.set_source_rgba(r, g, b, 0.08);
+            // A raised pill on the field track, as in Nothing OS 5's
+            // segmented controls: white on light, a lighter grey on dark.
+            if crate::theme::light() {
+                cr.set_source_rgb(1., 1., 1.);
+            } else {
+                cr.set_source_rgb(0.267, 0.267, 0.267);
+            }
             let _ = cr.fill();
         });
         let overlay = gtk::Overlay::new();
@@ -207,7 +212,6 @@ impl Preferences {
         }
         search.append(&track);
         general.append(&search);
-        general.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
 
         let startup = gtk::Entry::builder()
             .placeholder_text("https://example.com")
@@ -220,6 +224,7 @@ impl Preferences {
         label.set_xalign(0.);
         startup.update_property(&[gtk::accessible::Property::Label("Open on startup")]);
         let section = gtk::Box::new(gtk::Orientation::Vertical, 8);
+        section.add_css_class("preferences-card");
         section.append(&label);
         section.append(&startup);
         let hint = gtk::Label::new(Some("Leave blank to open a new tab."));
@@ -261,8 +266,10 @@ impl Preferences {
         label.set_hexpand(true);
         row.append(&label);
         row.append(&appearance_menu);
-        general.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
-        general.append(&row);
+        let card = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        card.add_css_class("preferences-card");
+        card.append(&row);
+        general.append(&card);
 
         let https_only = gtk::Switch::builder()
             .active(state.borrow().https_only)
@@ -270,6 +277,7 @@ impl Preferences {
             .build();
         https_only.update_property(&[gtk::accessible::Property::Label("HTTPS-only mode")]);
         let section = gtk::Box::new(gtk::Orientation::Vertical, 8);
+        section.add_css_class("preferences-card");
         let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
         let label = gtk::Label::new(Some("HTTPS-only mode"));
         label.set_xalign(0.);
@@ -294,6 +302,7 @@ impl Preferences {
                 .build();
             switch.update_property(&[gtk::accessible::Property::Label(title)]);
             let section = gtk::Box::new(gtk::Orientation::Vertical, 8);
+            section.add_css_class("preferences-card");
             let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
             let label = gtk::Label::new(Some(title));
             label.set_xalign(0.);
@@ -361,6 +370,7 @@ impl Preferences {
         };
         cookie_menu.update_property(&[gtk::accessible::Property::Label("Cookies")]);
         let section = gtk::Box::new(gtk::Orientation::Vertical, 8);
+        section.add_css_class("preferences-card");
         let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
         let label = gtk::Label::new(Some("Cookies and tracking"));
         label.set_xalign(0.);
@@ -411,6 +421,7 @@ impl Preferences {
         };
         provider.update_property(&[gtk::accessible::Property::Label("DNS server")]);
         let section = gtk::Box::new(gtk::Orientation::Vertical, 8);
+        section.add_css_class("preferences-card");
         let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
         let label = gtk::Label::new(Some("DNS server"));
         label.set_xalign(0.);

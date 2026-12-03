@@ -39,13 +39,17 @@ window.nothing-window {
   --glass-search-focus: rgba(230, 226, 221, .80);
   /* Settings: content, so denser than the chrome around it. */
   --glass-page: rgba(27, 27, 27, .80);
+  /* Switch track when off, and the knob (Nothing OS 5: the knob stays the
+     same colour, the track carries the state). */
+  --switch-off: #3a3a3a;
+  --knob: #dcd7d2;
 }
 
 /* Light: N-Grey base #f2f2ee, white raised surfaces, black text. Glass is
    denser than in dark so it stays readable over a dark desktop. */
 window.nothing-window.light {
   --base: #f2f2ee;
-  --raised: #fbfbf9;
+  --raised: #ffffff;
   --field: #e7e7e3;
   --hover: #dfdfdb;
   --pressed: #dadad6;
@@ -73,7 +77,9 @@ window.nothing-window.light {
   --glass-field: rgba(255, 255, 255, .60);
   --glass-search: rgba(255, 255, 255, .82);
   --glass-search-focus: rgba(255, 255, 255, .90);
-  --glass-page: rgba(246, 246, 242, .93);
+  --glass-page: rgba(238, 238, 234, .94);
+  --switch-off: #d6d6d2;
+  --knob: #ffffff;
 }
 /* The Material icons are light grey files; invert them on light, except
    on the red close button. */
@@ -284,11 +290,20 @@ popover.protection-panel expander > title:focus-visible,
 .browser-preferences { min-width: 400px; font-size: 13px; }
 .preferences-title { font-size: 32px; }
 .browser-preferences separator { color: var(--line); background: var(--line); }
+/* Settings follow Nothing OS 5: groups sit on rounded cards on the page
+   colour, compact, with no separator lines between them. */
+.browser-preferences .preferences-card {
+  padding: 14px 16px;
+  border-radius: 18px;
+  background: var(--raised);
+}
+.browser-preferences .preferences-card separator { opacity: 0; min-height: 0; }
+/* Segmented control: a raised pill slides on a field-coloured track. */
 .preferences-engines {
   padding: 3px;
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  background: var(--raised);
+  border: none;
+  border-radius: 999px;
+  background: var(--field);
 }
 .browser-preferences .preferences-engines button,
 .browser-preferences .preferences-save,
@@ -297,7 +312,7 @@ popover.protection-panel expander > title:focus-visible,
   background-image: none;
   color: var(--fg);
   border: 1px solid transparent;
-  border-radius: 6px;
+  border-radius: 999px;
   box-shadow: none;
   text-shadow: none;
   outline: none;
@@ -309,46 +324,45 @@ popover.protection-panel expander > title:focus-visible,
 .browser-preferences .preferences-engines button:checked { background: transparent; color: var(--fg); }
 .browser-preferences .preferences-address {
   min-height: 36px;
+  padding: 0 14px;
   background: var(--field);
-  border-color: var(--line);
+  border-color: transparent;
 }
 .browser-preferences .preferences-address selection { background: var(--button); color: var(--button-fg); }
-.browser-preferences .preferences-save { background: var(--button); color: var(--button-fg); min-height: 34px; }
+.browser-preferences .preferences-save { background: var(--button); color: var(--button-fg); min-height: 36px; padding: 0 22px; }
 .browser-preferences .preferences-save:hover { background: var(--button-hover); color: var(--button-fg); }
 .browser-preferences .preferences-address:focus-within,
 .browser-preferences.preferences-keyboard .preferences-engines button:focus-visible,
 .browser-preferences .preferences-save:focus-visible { border-color: var(--fg-muted); }
 .browser-preferences .dim-label { color: var(--fg-muted); opacity: 1; }
 
-/* Switches in the browser's own style: a flat pill on the field colour that
-   fills with the accent when on, with a round knob that turns from dim to
-   the base colour. GTK slides the knob; the colours ease alongside. */
+/* Switches after Nothing OS 5: a pill whose track carries the state (light
+   grey off, the text colour on) with a same-coloured round knob that nearly
+   fills its height. GTK slides the knob; the track colour eases alongside. */
 .browser-preferences switch {
-  min-width: 38px;
+  min-width: 40px;
   min-height: 20px;
   padding: 2px;
-  border: 1px solid var(--line);
+  border: none;
   border-radius: 999px;
-  background: var(--field);
+  background: var(--switch-off);
   background-image: none;
   box-shadow: none;
   outline: none;
-  transition: background-color 200ms cubic-bezier(.2, 0, 0, 1), border-color 200ms cubic-bezier(.2, 0, 0, 1);
+  transition: background-color 200ms cubic-bezier(.2, 0, 0, 1);
 }
-.browser-preferences switch:hover { border-color: var(--line-strong); }
-.browser-preferences switch:checked { background: var(--accent); border-color: var(--accent); }
+.browser-preferences switch:checked { background: var(--fg); }
 .browser-preferences switch > slider {
   min-width: 20px;
   min-height: 20px;
   margin: 0;
   border: none;
   border-radius: 999px;
-  background: var(--fg-dim);
+  background: var(--knob);
   background-image: none;
-  box-shadow: none;
-  transition: background-color 200ms cubic-bezier(.2, 0, 0, 1);
+  box-shadow: 0 1px 2px alpha(black, .18);
 }
-.browser-preferences switch:checked > slider { background: var(--base); }
+.browser-preferences switch:checked > slider { background: var(--raised); }
 .browser-preferences switch:disabled { opacity: .4; }
 .browser-preferences switch > image { opacity: 0; -gtk-icon-size: 0; }
 .browser-preferences.preferences-keyboard switch:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; }
@@ -551,10 +565,10 @@ window.compositor-glass.dock-outside .browser-card {
 /* Drop-down lists in Settings, drawn by Nothing instead of GTK's default. */
 .browser-preferences menubutton.nothing-dropdown > button {
   min-height: 32px;
-  padding: 0 8px 0 12px;
-  border-radius: 8px;
-  border: 1px solid var(--line);
-  background: var(--raised);
+  padding: 0 10px 0 14px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: var(--field);
   background-image: none;
   color: var(--fg);
   box-shadow: none;
@@ -562,8 +576,8 @@ window.compositor-glass.dock-outside .browser-card {
   outline: none;
   transition: background-color 140ms ease-out, border-color 140ms ease-out;
 }
-.browser-preferences menubutton.nothing-dropdown > button:hover { background: var(--field); border-color: var(--line-strong); }
-.browser-preferences menubutton.nothing-dropdown > button:checked { background: var(--field); border-color: var(--fg-dim); }
+.browser-preferences menubutton.nothing-dropdown > button:hover { background: var(--hover); border-color: transparent; }
+.browser-preferences menubutton.nothing-dropdown > button:checked { background: var(--pressed); border-color: transparent; }
 .browser-preferences.preferences-keyboard menubutton.nothing-dropdown > button:focus-visible { border-color: var(--fg-muted); }
 menubutton.nothing-dropdown .dropdown-chevron {
   transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);

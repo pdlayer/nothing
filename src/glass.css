@@ -2,9 +2,8 @@ window.compositor-glass {
   /* The undecorated Wayland surface has no outer resize or shadow gutter. */
   box-shadow: none;
   border: none;
-  /* Frosted glass (see frost.rs): black tint, faint grain, soft top rim. */
+  /* Frosted glass (see frost.rs): tint over the blur and a soft top rim. */
   background-color: var(--glass);
-  background-image: url("@GRAIN@");
   backdrop-filter: blur(18px);
   box-shadow: inset 0 1px alpha(white, .06);
 }
@@ -21,7 +20,6 @@ window.compositor-glass .page-navigation entry {
 }
 window.compositor-glass entry.start-search {
   background-color: var(--glass-search);
-  background-image: url("@GRAIN@");
   box-shadow: inset 0 1px alpha(white, .30);
 }
 window.compositor-glass entry.start-search:focus-within { background-color: var(--glass-search-focus); }
@@ -51,7 +49,6 @@ window.compositor-glass .preferences-tab viewport {
 window.compositor-glass popover.protection-panel,
 window.compositor-glass popover.nothing-menu {
   background-color: var(--glass-menu);
-  background-image: url("@GRAIN@");
   backdrop-filter: blur(24px);
   border-radius: 12px;
   box-shadow: inset 0 1px alpha(white, .09);
@@ -65,13 +62,11 @@ window.compositor-glass popover.protection-panel > contents {
 
 window.compositor-glass.dock-outside .browser-card {
   background-color: var(--glass);
-  background-image: url("@GRAIN@");
   backdrop-filter: blur(18px);
   box-shadow: inset 0 1px alpha(white, .06), inset 0 0 0 1px alpha(white, .05);
 }
 window.compositor-glass .permission-prompt {
   background-color: var(--glass-prompt);
-  background-image: url("@GRAIN@");
   backdrop-filter: blur(24px);
   border-color: alpha(var(--tint), .07);
   box-shadow: inset 0 1px alpha(white, .09), 0 10px 28px alpha(black, .5);

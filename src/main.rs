@@ -1478,14 +1478,6 @@ fn main() -> Result<()> {
         let display = gtk::prelude::WidgetExt::display(&window);
         if gtk::check_version(4, 24, 0).is_none() && display.type_().name() == "GdkWaylandDisplay" {
             let glass = include_str!("glass.css");
-            let glass = match frost::grain_url() {
-                Some(url) => glass.replace("@GRAIN@", &url),
-                // Without the grain tile the glass keeps its tint and haze.
-                None => glass.replace("url(\"@GRAIN@\"), ", "").replace(
-                    "background-image: url(\"@GRAIN@\");",
-                    "background-image: none;",
-                ),
-            };
             css.load_from_data(&format!("{base}\n{glass}"));
             window.add_css_class("compositor-glass");
         } else {

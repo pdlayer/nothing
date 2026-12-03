@@ -435,6 +435,7 @@ impl Prompt {
 /// Settings section listing remembered decisions, with a way to forget them.
 pub fn settings_section() -> gtk::Box {
     let section = gtk::Box::new(gtk::Orientation::Vertical, 8);
+    section.add_css_class("preferences-card");
     let label = gtk::Label::new(Some("Site permissions"));
     label.set_xalign(0.);
     section.append(&label);
