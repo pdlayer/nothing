@@ -492,3 +492,12 @@ popover.nothing-menu button.menu-row:hover { background: #2c2c2b; color: #efefeb
 popover.nothing-menu button.menu-row:active { background: #343433; }
 popover.nothing-menu button.menu-row.selected { color: #efefeb; }
 popover.nothing-menu button.menu-row:focus-visible { background: #2c2c2b; }
+
+/* Window controls and the new-tab button sit against the top edge of the
+   window, so their hover fill meets it square instead of rounding away. */
+.browser-tabs > header button.new-tab,
+.browser-tabs > header .window-controls button,
+.window-bar .window-controls button {
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
