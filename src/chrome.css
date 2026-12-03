@@ -305,11 +305,16 @@ window.compositor-glass.dock-outside .browser-card {
               background-color 200ms ease-out;
 }
 .navigation-dock.outside headerbar.navigation {
+  background: transparent;
+  box-shadow: none;
+}
+.navigation-dock.outside .dock-pill {
   border-radius: 16px;
   background: #191919;
   box-shadow: 0 6px 18px alpha(black, 0.5), 0 0 0 1px alpha(white, 0.08);
+  margin: 0 0 6px;
 }
-window.compositor-glass .navigation-dock.outside headerbar.navigation {
+window.compositor-glass .navigation-dock.outside .dock-pill {
   background: rgba(22, 22, 24, .55);
   backdrop-filter: blur(18px);
 }
@@ -327,10 +332,10 @@ window.compositor-glass .navigation-dock.outside headerbar.navigation {
   from { opacity: 0; transform: translateY(16px) scale(0.94); }
   to { opacity: 1; transform: none; }
 }
-.navigation-dock.outside headerbar.navigation.dock-rise-a {
+.navigation-dock.outside .dock-pill.dock-rise-a {
   animation: dock-rise-a 420ms cubic-bezier(0.34, 1.4, 0.64, 1);
 }
-.navigation-dock.outside headerbar.navigation.dock-rise-b {
+.navigation-dock.outside .dock-pill.dock-rise-b {
   animation: dock-rise-b 420ms cubic-bezier(0.34, 1.4, 0.64, 1);
 }
 

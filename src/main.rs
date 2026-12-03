@@ -2,6 +2,7 @@ mod blocker;
 mod blocker_ui;
 mod chrome;
 mod dns;
+mod dock_clip;
 mod downloads;
 mod dust;
 mod extension;
@@ -1814,20 +1815,20 @@ fn main() -> Result<()> {
         let refresh_input: Rc<dyn Fn()> = {
             let window = window.downgrade();
             let card = card.downgrade();
-            let bar = bar.downgrade();
+            let shape = dock_handle.shape.downgrade();
             let strip = strip.downgrade();
             Rc::new(move || {
-                let (Some(window), Some(card), Some(bar), Some(strip)) = (
+                let (Some(window), Some(card), Some(shape), Some(strip)) = (
                     window.upgrade(),
                     card.upgrade(),
-                    bar.upgrade(),
+                    shape.upgrade(),
                     strip.upgrade(),
                 ) else {
                     return;
                 };
                 chrome::update_input_region(
                     window.upcast_ref(),
-                    &[&card, bar.upcast_ref(), strip.upcast_ref()],
+                    &[&card, shape.upcast_ref(), strip.upcast_ref()],
                 );
             })
         };

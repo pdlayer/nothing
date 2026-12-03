@@ -294,6 +294,8 @@ pub fn save_strip(panel: &gtk::Revealer) -> (gtk::DrawingArea, std::rc::Rc<dyn F
 }
 
 type SetOutside = std::rc::Rc<dyn Fn(bool)>;
+/// Eases the dock to a width, then runs the callback.
+type Animate = std::rc::Rc<dyn Fn(f64, Box<dyn Fn()>)>;
 type Relayout = std::rc::Rc<dyn Fn()>;
 
 pub struct DockHandle {
@@ -307,6 +309,8 @@ pub struct DockHandle {
     pub relayout: std::rc::Rc<dyn Fn()>,
     /// The dock itself, for overlays drawn inside it.
     pub pill: gtk::Overlay,
+    /// The dock's visible rounded shape.
+    pub shape: crate::dock_clip::DockClip,
 }
 
 pub fn navigation_dock(
@@ -337,7 +341,8 @@ pub fn navigation_dock(
     // The bar sits in an overlay so the load bar can be drawn inside the dock.
     let pill = gtk::Overlay::new();
     pill.set_child(Some(bar));
-    panel.set_child(Some(&pill));
+    let shape = crate::dock_clip::DockClip::new(&pill);
+    panel.set_child(Some(&shape));
     dock.append(panel);
 
     let pointer = gtk::EventControllerMotion::new();
@@ -395,8 +400,7 @@ pub fn navigation_dock(
     protection.connect_visible_notify(move |_| update());
     let update = refresh.clone();
     save_strip.connect_visible_notify(move |_| update());
-    let (set_outside, relayout) =
-        outside_dock(&dock, &strip, &pill, bar, panel, always, refresh.clone());
+    let (set_outside, relayout) = outside_dock(&dock, &shape, bar, panel, always, refresh.clone());
     let toggle_dock = dock.downgrade();
     let pin: Rc<dyn Fn()> = Rc::new(move || {
         pinned.set(!pinned.get());
@@ -417,15 +421,45 @@ pub fn navigation_dock(
             set_outside,
             relayout,
             pill,
+            shape,
         },
     )
 }
 
-/// Width of the toolbar when it sits below the window as a dock: just wide
-/// enough for what it currently shows.
+fn find_center_box(widget: &gtk::Widget) -> Option<gtk::CenterBox> {
+    if let Some(center) = widget.downcast_ref::<gtk::CenterBox>() {
+        return Some(center.clone());
+    }
+    let mut child = widget.first_child();
+    while let Some(current) = child {
+        if let Some(found) = find_center_box(&current) {
+            return Some(found);
+        }
+        child = current.next_sibling();
+    }
+    None
+}
+
+/// Width of the dock: just wide enough for what it shows. HeaderBar keeps its
+/// title centred, so its own natural width reserves as much room on the
+/// short side as on the long one, which left an empty gap on the left. Add up
+/// the parts instead.
 fn dock_width(bar: &gtk::HeaderBar) -> f64 {
-    let (_, natural, _, _) = bar.measure(gtk::Orientation::Horizontal, -1);
-    f64::from(natural + 8).min(760.)
+    let horizontal = gtk::Orientation::Horizontal;
+    let (_, natural, _, _) = bar.measure(horizontal, -1);
+    let Some(center) = find_center_box(bar.upcast_ref()) else {
+        return f64::from(natural).min(760.);
+    };
+    let (_, center_natural, _, _) = center.measure(horizontal, -1);
+    let mut width = (natural - center_natural).max(0);
+    let mut child = center.first_child();
+    while let Some(part) = child {
+        if part.is_visible() {
+            width += part.measure(horizontal, -1).1;
+        }
+        child = part.next_sibling();
+    }
+    f64::from(width).min(760.)
 }
 
 fn ease_out(t: f64) -> f64 {
@@ -434,13 +468,12 @@ fn ease_out(t: f64) -> f64 {
 }
 
 /// In a normal window the toolbar leaves the page: it sits below the browser
-/// in a transparent band of the window surface, as a rounded dock that is
-/// always visible. Maximised or full screen, it returns to the auto-hiding
-/// bar over the page. Switching eases the dock's width between the two.
+/// as a rounded dock that is always visible. Maximised or full screen, it
+/// returns to the auto-hiding bar over the page. The dock's width is eased
+/// between the two, and whenever its contents change.
 fn outside_dock(
     dock: &gtk::Box,
-    strip: &gtk::Overlay,
-    pill: &gtk::Overlay,
+    shape: &crate::dock_clip::DockClip,
     bar: &gtk::HeaderBar,
     panel: &gtk::Revealer,
     always: std::rc::Rc<std::cell::Cell<bool>>,
@@ -450,66 +483,66 @@ fn outside_dock(
     use std::rc::Rc;
 
     const DURATION: f64 = 0.36;
-    const GAP: f64 = 8.;
+    const GAP: f64 = 16.;
 
     struct Morph {
-        progress: Cell<f64>,
-        width: Cell<i32>,
+        outside: Cell<bool>,
         tick: RefCell<Option<gtk::TickCallbackId>>,
     }
     let morph = Rc::new(Morph {
-        progress: Cell::new(0.),
-        width: Cell::new(0),
+        outside: Cell::new(false),
         tick: RefCell::new(None),
     });
-    let layout = {
+
+    // Eases the dock to `target` width, then calls `done`.
+    let animate: Animate = {
         let morph = morph.clone();
-        let bar = bar.downgrade();
-        let pill = pill.downgrade();
-        let strip = strip.downgrade();
-        Rc::new(move || {
-            let (Some(bar), Some(pill), Some(strip)) =
-                (bar.upgrade(), pill.upgrade(), strip.upgrade())
-            else {
+        let shape = shape.downgrade();
+        Rc::new(move |target: f64, done: Box<dyn Fn()>| {
+            let Some(shape) = shape.upgrade() else {
                 return;
             };
-            let p = morph.progress.get().clamp(0., 1.);
-            let width = f64::from(morph.width.get());
-            if width <= 0. {
+            if let Some(previous) = morph.tick.borrow_mut().take() {
+                previous.remove();
+            }
+            let start = shape.width().unwrap_or_else(|| f64::from(shape.width_px()));
+            if !shape.settings().is_gtk_enable_animations() || (start - target).abs() < 1. {
+                shape.set_width(Some(target));
+                done();
                 return;
             }
-            let side = (((width - dock_width(&bar)) / 2.).max(GAP) * p).round() as i32;
-            pill.set_margin_start(side);
-            pill.set_margin_end(side);
-            pill.set_margin_bottom((6. * p).round() as i32);
-            // Download and save indicators line up with the dock.
-            strip.set_margin_start(side);
-            strip.set_margin_end(side);
+            let started = std::time::Instant::now();
+            let morph_tick = morph.clone();
+            let id = shape.add_tick_callback(move |shape, _| {
+                let t = (started.elapsed().as_secs_f64() / DURATION).min(1.);
+                shape.set_width(Some(start + (target - start) * ease_out(t)));
+                if t >= 1. {
+                    morph_tick.tick.borrow_mut().take();
+                    done();
+                    gtk::glib::ControlFlow::Break
+                } else {
+                    gtk::glib::ControlFlow::Continue
+                }
+            });
+            morph.tick.replace(Some(id));
         })
     };
 
-    // A zero-height sizer at the end of the dock reports its full width. It
-    // must stay last: PageClip measures the dock's first child as its edge.
-    let sizer = gtk::DrawingArea::new();
-    sizer.set_can_target(false);
-    sizer.set_hexpand(true);
-    sizer.set_content_height(0);
-    let resize_morph = morph.clone();
-    let relayout = layout.clone();
-    sizer.connect_resize(move |_, width, _| {
-        if resize_morph.width.replace(width) != width {
-            let relayout = relayout.clone();
-            gtk::glib::idle_add_local_once(move || relayout());
+    let available = {
+        let dock = dock.downgrade();
+        move || {
+            dock.upgrade()
+                .and_then(|dock| dock.parent())
+                .map_or(0., |parent| f64::from(parent.width()))
         }
-    });
-    dock.append(&sizer);
+    };
 
     // Restart the rise animation every time the dock appears. GTK restarts a
     // CSS animation when its name changes, so alternate between two copies.
     let flip = Cell::new(false);
-    let rising = bar.downgrade();
+    let rising = shape.downgrade();
     panel.connect_reveal_child_notify(move |panel| {
-        let Some(bar) = rising.upgrade() else {
+        let Some(shape) = rising.upgrade() else {
             return;
         };
         if panel.reveals_child() {
@@ -520,57 +553,75 @@ fn outside_dock(
             } else {
                 ("dock-rise-b", "dock-rise-a")
             };
-            bar.remove_css_class(remove);
-            bar.add_css_class(add);
+            shape.remove_css_class(remove);
+            shape.add_css_class(add);
         }
     });
 
     let relayout: Rc<dyn Fn()> = {
-        let layout = layout.clone();
+        let morph = morph.clone();
+        let animate = animate.clone();
+        let bar = bar.downgrade();
+        let available = available.clone();
         Rc::new(move || {
-            let layout = layout.clone();
-            gtk::glib::idle_add_local_once(move || layout());
+            let morph = morph.clone();
+            let animate = animate.clone();
+            let bar = bar.clone();
+            let available = available.clone();
+            // Measure once GTK has applied the change that triggered this.
+            gtk::glib::idle_add_local_once(move || {
+                if !morph.outside.get() {
+                    return;
+                }
+                if let Some(bar) = bar.upgrade() {
+                    let room = (available() - GAP).max(0.);
+                    animate(dock_width(&bar).min(room), Box::new(|| ()));
+                }
+            });
         })
     };
+
     let dock = dock.downgrade();
+    let shape = shape.downgrade();
+    let bar = bar.downgrade();
     let set_outside: Rc<dyn Fn(bool)> = Rc::new(move |outside: bool| {
-        let Some(dock) = dock.upgrade() else {
+        let (Some(dock), Some(shape), Some(bar)) = (dock.upgrade(), shape.upgrade(), bar.upgrade())
+        else {
             return;
         };
+        let was_outside = morph.outside.replace(outside);
         always.set(outside);
+        refresh();
+        let full = available();
         if outside {
             dock.add_css_class("outside");
+            dock.set_halign(gtk::Align::Center);
+            if !was_outside {
+                // Start from the full-width bar and shrink into the dock.
+                shape.set_width(if full > 0. { Some(full) } else { None });
+            }
+            let room = (full - GAP).max(0.);
+            let target = dock_width(&bar);
+            animate(
+                if room > 0. { target.min(room) } else { target },
+                Box::new(|| ()),
+            );
         } else {
             dock.remove_css_class("outside");
+            let dock = dock.downgrade();
+            let shape_done = shape.downgrade();
+            animate(
+                full.max(1.),
+                Box::new(move || {
+                    if let Some(shape) = shape_done.upgrade() {
+                        shape.set_width(None);
+                    }
+                    if let Some(dock) = dock.upgrade() {
+                        dock.set_halign(gtk::Align::Fill);
+                    }
+                }),
+            );
         }
-        refresh();
-        if let Some(previous) = morph.tick.borrow_mut().take() {
-            previous.remove();
-        }
-        let target = if outside { 1. } else { 0. };
-        if !dock.settings().is_gtk_enable_animations() || morph.width.get() == 0 {
-            morph.progress.set(target);
-            layout();
-            return;
-        }
-        let start = morph.progress.get();
-        let started = std::time::Instant::now();
-        let morph_tick = morph.clone();
-        let layout = layout.clone();
-        let id = dock.add_tick_callback(move |_, _| {
-            let t = (started.elapsed().as_secs_f64() / DURATION).min(1.);
-            morph_tick
-                .progress
-                .set(start + (target - start) * ease_out(t));
-            layout();
-            if t >= 1. {
-                morph_tick.tick.borrow_mut().take();
-                gtk::glib::ControlFlow::Break
-            } else {
-                gtk::glib::ControlFlow::Continue
-            }
-        });
-        morph.tick.replace(Some(id));
     });
     (set_outside, relayout)
 }
