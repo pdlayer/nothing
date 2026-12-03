@@ -20,6 +20,10 @@ mod imp {
         pub start_width: Cell<f64>,
         /// Fading out rather than shrinking back into the line.
         pub closing: Cell<bool>,
+        /// Empty widget whose CSS backdrop-filter asks the compositor to blur
+        /// what is behind the panel, drawn inside the panel's animated shape
+        /// so the blur region follows it (see dock_clip.rs).
+        pub frost: std::cell::OnceCell<gtk::Widget>,
     }
 
     #[glib::object_subclass]
@@ -30,7 +34,7 @@ mod imp {
     }
     impl ObjectImpl for PullPanel {
         fn dispose(&self) {
-            if let Some(child) = self.obj().first_child() {
+            while let Some(child) = self.obj().first_child() {
                 child.unparent();
             }
         }
@@ -44,6 +48,9 @@ mod imp {
         fn size_allocate(&self, width: i32, height: i32, baseline: i32) {
             if let Some(child) = self.obj().first_child() {
                 child.allocate(width, height, baseline, None);
+            }
+            if let Some(frost) = self.frost.get() {
+                frost.allocate(width, height, -1, None);
             }
         }
         fn snapshot(&self, snapshot: &gtk::Snapshot) {
@@ -99,7 +106,12 @@ mod imp {
                 24.,
             );
             if glass {
-                crate::frost::paint(snapshot, &shape, 0.64, 1.);
+                snapshot.push_rounded_clip(&shape);
+                if let Some(frost) = self.frost.get() {
+                    widget.snapshot_child(frost, snapshot);
+                }
+                snapshot.pop();
+                crate::frost::paint(snapshot, &shape, 0.48, 1.);
             }
             snapshot.push_rounded_clip(&shape);
             if !glass {
@@ -138,6 +150,13 @@ impl PullPanel {
     pub fn new(child: &impl IsA<gtk::Widget>) -> Self {
         let widget: Self = glib::Object::new();
         child.set_parent(&widget);
+        // Added after the content so first_child() stays the content.
+        let frost = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        frost.add_css_class("dock-frost");
+        frost.set_can_target(false);
+        frost.set_can_focus(false);
+        frost.set_parent(&widget);
+        let _ = widget.imp().frost.set(frost.upcast());
         widget.set_visible(false);
         widget
     }
