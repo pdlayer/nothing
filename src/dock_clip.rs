@@ -100,16 +100,18 @@ mod imp {
             let glass = widget
                 .root()
                 .is_some_and(|root| root.has_css_class("compositor-glass"));
+            // A soft shadow: the dock should sit just above the page, not
+            // stand out from it.
             snapshot.append_outset_shadow(
                 &shape,
-                &gdk::RGBA::new(0., 0., 0., 0.5),
+                &gdk::RGBA::new(0., 0., 0., if glass { 0.26 } else { 0.5 }),
                 0.,
-                6.,
+                4.,
                 0.,
-                18.,
+                14.,
             );
             if glass {
-                crate::frost::paint(snapshot, &shape, 0.50, 1.);
+                crate::frost::paint(snapshot, &shape, 0.58, 1.);
             }
             snapshot.push_rounded_clip(&shape);
             if !glass {

@@ -1,13 +1,14 @@
 //! Frosted glass, after the Lucent theme of Nothing OS 5 and Android 17's
 //! blur: the compositor blurs what is behind the window, and on top of that
-//! each glass surface gets a dark tint, a faint milky haze that lifts the
-//! blacks, a fine grain that scatters light like etched glass, and a thin
-//! bright rim along its top edge where light catches it.
+//! each glass surface gets a black tint (dark themes tint with black, not
+//! white haze), a barely visible grain, and a soft rim along its top edge.
+//! The frost itself comes from the blur; the grain only keeps large dark
+//! areas from looking like flat plastic.
 
 use gtk::{gdk, glib, graphene, gsk, prelude::*};
 use std::cell::OnceCell;
 
-/// 128 px tile of monochrome grain with at most 10% opacity.
+/// 128 px tile of monochrome grain with at most 3% opacity.
 const GRAIN: &[u8] = include_bytes!("../assets/frost/grain.png");
 const TILE: f32 = 128.;
 
@@ -43,7 +44,6 @@ pub fn paint(snapshot: &gtk::Snapshot, shape: &gsk::RoundedRect, tint: f32, opac
     let rect = shape.bounds();
     snapshot.push_rounded_clip(shape);
     snapshot.append_color(&gdk::RGBA::new(0., 0., 0., tint * opacity), rect);
-    snapshot.append_color(&gdk::RGBA::new(1., 1., 1., 0.055 * opacity), rect);
     if let Some(grain) = grain() {
         snapshot.push_opacity(f64::from(opacity));
         snapshot.push_repeat(
@@ -61,12 +61,12 @@ pub fn paint(snapshot: &gtk::Snapshot, shape: &gsk::RoundedRect, tint: f32, opac
 pub fn rim(snapshot: &gtk::Snapshot, shape: &gsk::RoundedRect, opacity: f32) {
     snapshot.append_inset_shadow(
         shape,
-        &gdk::RGBA::new(1., 1., 1., 0.16 * opacity),
+        &gdk::RGBA::new(1., 1., 1., 0.07 * opacity),
         0.,
         1.,
         0.,
         0.,
     );
-    let edge = gdk::RGBA::new(1., 1., 1., 0.09 * opacity);
+    let edge = gdk::RGBA::new(1., 1., 1., 0.06 * opacity);
     snapshot.append_border(shape, &[1.; 4], &[edge; 4]);
 }
