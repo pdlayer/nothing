@@ -869,10 +869,18 @@ fn sidebar(
 
     let flip = Rc::new(Cell::new(false));
     let mut first: Option<gtk::ToggleButton> = None;
-    for (index, (name, label)) in PAGES.into_iter().enumerate() {
+    use crate::chrome::Icon;
+    const ICONS: [Icon; 4] = [Icon::Tune, Icon::Shield, Icon::Network, Icon::Keyboard];
+    for (index, ((name, label), icon)) in PAGES.into_iter().zip(ICONS).enumerate() {
         let text = gtk::Label::new(Some(label));
         text.set_xalign(0.);
-        let choice = gtk::ToggleButton::builder().child(&text).build();
+        let mark = crate::chrome::glyph(icon);
+        mark.set_pixel_size(18);
+        mark.add_css_class("preferences-category-icon");
+        let face = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+        face.append(&mark);
+        face.append(&text);
+        let choice = gtk::ToggleButton::builder().child(&face).build();
         choice.add_css_class("preferences-category");
         choice.set_focus_on_click(false);
         if let Some(first) = &first {

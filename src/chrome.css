@@ -363,6 +363,10 @@ window.compositor-glass.dock-outside .browser-card {
 }
 .preferences-sidebar button.preferences-category:hover { color: #ffffff; background: alpha(white, 0.03); }
 .preferences-sidebar button.preferences-category:checked { color: #ffffff; background: transparent; }
+/* Category icons are dimmed and brighten with the label. */
+.preferences-sidebar .preferences-category-icon { opacity: .55; transition: opacity 160ms ease-out; }
+.preferences-sidebar button.preferences-category:hover .preferences-category-icon { opacity: .8; }
+.preferences-sidebar button.preferences-category:checked .preferences-category-icon { opacity: 1; }
 .browser-preferences.preferences-keyboard .preferences-sidebar button.preferences-category:focus-visible {
   outline: 1px solid #b1b3b3;
   outline-offset: -2px;

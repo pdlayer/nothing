@@ -19,6 +19,9 @@ pub enum Icon {
     Up,
     Down,
     Check,
+    Tune,
+    Keyboard,
+    Network,
 }
 
 pub fn glyph(icon: Icon) -> gtk::Image {
@@ -39,6 +42,9 @@ pub fn glyph(icon: Icon) -> gtk::Image {
         Icon::Up => include_bytes!("../assets/material/keyboard_arrow_up.svg"),
         Icon::Check => include_bytes!("../assets/material/check.svg"),
         Icon::Down => include_bytes!("../assets/material/keyboard_arrow_down.svg"),
+        Icon::Tune => include_bytes!("../assets/material/tune.svg"),
+        Icon::Keyboard => include_bytes!("../assets/material/keyboard.svg"),
+        Icon::Network => include_bytes!("../assets/material/lan.svg"),
     };
     let bytes = gtk::glib::Bytes::from_static(svg);
     let image = gtk::Image::from_gicon(&gtk::gio::BytesIcon::new(&bytes));
@@ -52,6 +58,7 @@ pub fn glyph(icon: Icon) -> gtk::Image {
         Icon::Minimize | Icon::WindowClose => 20,
         Icon::Maximize | Icon::Restore => 13,
         Icon::Reload | Icon::Extensions | Icon::Shield | Icon::Picker | Icon::Settings => 20,
+        Icon::Tune | Icon::Keyboard | Icon::Network => 18,
     });
     image
 }
