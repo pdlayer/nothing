@@ -926,33 +926,126 @@ pub fn track_tab_focus(window: &gtk::ApplicationWindow) {
     });
 }
 
+/// Whether `(x, y)` in the notebook is on the empty part of the tab strip,
+/// which acts as the window's title bar.
+fn on_tab_strip_background(notebook: &gtk::Widget, x: f64, y: f64) -> bool {
+    let mut hit = notebook.pick(x, y, gtk::PickFlags::DEFAULT);
+    while let Some(widget) = hit {
+        if widget.is::<gtk::Button>() || widget.css_name() == "tab" || &widget == notebook {
+            return false;
+        }
+        if widget.css_name() == "header" && widget.parent().as_ref() == Some(notebook) {
+            return true;
+        }
+        hit = widget.parent();
+    }
+    false
+}
+
+/// Runs a title bar action as named by GTK's gtk-titlebar-* settings.
+fn titlebar_action(window: &gtk::Window, action: &str, event: Option<gtk::gdk::Event>) {
+    let toplevel = window.surface().and_downcast::<gtk::gdk::Toplevel>();
+    match action {
+        "toggle-maximize" | "toggle-maximize-horizontally" | "toggle-maximize-vertically" => {
+            if window.is_maximized() {
+                window.unmaximize();
+            } else {
+                window.maximize();
+            }
+        }
+        "minimize" => window.minimize(),
+        "lower" => {
+            if let Some(toplevel) = toplevel {
+                toplevel.lower();
+            }
+        }
+        "menu" => {
+            if let (Some(toplevel), Some(event)) = (toplevel, event) {
+                toplevel.show_window_menu(event);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Makes the empty part of the tab strip behave like a title bar: drag past
+/// the drag threshold to move the window, and double, middle and right
+/// clicks run the desktop's title bar actions (by default double click
+/// toggles maximize and right click opens the window menu). Moving starts
+/// only after the pointer has travelled, as in GtkWindowHandle; starting it
+/// on press handed every click to the compositor, so double clicks never
+/// reached the browser.
 pub fn draggable_tab_strip(pages: &gtk::Notebook) {
-    let press = gtk::GestureClick::builder().button(1).build();
-    press.set_propagation_phase(gtk::PropagationPhase::Capture);
-    press.connect_pressed(|gesture, _, x, y| {
+    use gtk::gdk::{BUTTON_MIDDLE, BUTTON_PRIMARY, BUTTON_SECONDARY};
+    let click = gtk::GestureClick::builder().button(0).build();
+    click.set_propagation_phase(gtk::PropagationPhase::Capture);
+    click.connect_pressed(|gesture, presses, x, y| {
         let Some(notebook) = gesture.widget() else {
             return;
         };
-        let mut hit = notebook.pick(x, y, gtk::PickFlags::DEFAULT);
-        while let Some(widget) = hit {
-            if widget.is::<gtk::Button>() || widget.css_name() == "tab" || widget == notebook {
-                return;
+        if !on_tab_strip_background(&notebook, x, y) {
+            return;
+        }
+        let Some(window) = notebook.root().and_downcast::<gtk::Window>() else {
+            return;
+        };
+        let settings = gtk::Settings::default();
+        let setting = |read: fn(&gtk::Settings) -> Option<gtk::glib::GString>, fallback: &str| {
+            settings
+                .as_ref()
+                .and_then(read)
+                .map(String::from)
+                .unwrap_or_else(|| fallback.to_owned())
+        };
+        let action = match (gesture.current_button(), presses) {
+            (BUTTON_PRIMARY, 2) => setting(
+                |settings| settings.gtk_titlebar_double_click(),
+                "toggle-maximize",
+            ),
+            (BUTTON_MIDDLE, 1) => setting(|settings| settings.gtk_titlebar_middle_click(), "none"),
+            (BUTTON_SECONDARY, 1) => {
+                setting(|settings| settings.gtk_titlebar_right_click(), "menu")
             }
-            if widget.css_name() == "header" && widget.parent().as_ref() == Some(&notebook) {
-                if let Some(event) = gesture.current_event()
-                    && let Some(surface) = event.surface().and_downcast::<gtk::gdk::Toplevel>()
-                    && let Some(device) = event.device()
-                    && let Some((sx, sy)) = event.position()
-                {
-                    gesture.set_state(gtk::EventSequenceState::Claimed);
-                    surface.begin_move(&device, 1, sx, sy, event.time());
-                }
-                return;
-            }
-            hit = widget.parent();
+            _ => return,
+        };
+        gesture.set_state(gtk::EventSequenceState::Claimed);
+        titlebar_action(&window, &action, gesture.current_event());
+    });
+    pages.add_controller(click);
+
+    let drag = gtk::GestureDrag::builder().button(BUTTON_PRIMARY).build();
+    drag.set_propagation_phase(gtk::PropagationPhase::Capture);
+    let armed = std::rc::Rc::new(std::cell::Cell::new(false));
+    let begin = armed.clone();
+    drag.connect_drag_begin(move |gesture, x, y| {
+        begin.set(
+            gesture
+                .widget()
+                .is_some_and(|notebook| on_tab_strip_background(&notebook, x, y)),
+        );
+    });
+    drag.connect_drag_update(move |gesture, dx, dy| {
+        if !armed.get() {
+            return;
+        }
+        let threshold = gtk::Settings::default()
+            .map_or(8, |settings| settings.gtk_dnd_drag_threshold())
+            .max(1);
+        if dx.hypot(dy) < f64::from(threshold) {
+            return;
+        }
+        armed.set(false);
+        if let Some(event) = gesture.current_event()
+            && let Some(surface) = event.surface().and_downcast::<gtk::gdk::Toplevel>()
+            && let Some(device) = event.device()
+            && let Some((sx, sy)) = event.position()
+        {
+            gesture.set_state(gtk::EventSequenceState::Claimed);
+            surface.begin_move(&device, BUTTON_PRIMARY as i32, sx, sy, event.time());
+            gesture.reset();
         }
     });
-    pages.add_controller(press);
+    pages.add_controller(drag);
 }
 
 /// Keep interactive resizing inside the glass surface instead of allocating
