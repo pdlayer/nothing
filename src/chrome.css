@@ -37,6 +37,8 @@ window.nothing-window {
   --glass-field: rgba(20, 20, 20, .42);
   --glass-search: rgba(220, 215, 210, .72);
   --glass-search-focus: rgba(230, 226, 221, .80);
+  /* Settings: content, so denser than the chrome around it. */
+  --glass-page: rgba(27, 27, 27, .80);
 }
 
 /* Light: N-Grey base #f2f2ee, white raised surfaces, black text. Glass is
@@ -52,7 +54,7 @@ window.nothing-window.light {
   --fg: #000000;
   --fg-soft: #2a2a2a;
   --fg-muted: #5c5e5e;
-  --fg-dim: #8a8c8c;
+  --fg-dim: #7a7c7c;
   --accent: #000000;
   --tint: black;
   --button: #1b1b1b;
@@ -71,6 +73,7 @@ window.nothing-window.light {
   --glass-field: rgba(255, 255, 255, .60);
   --glass-search: rgba(255, 255, 255, .82);
   --glass-search-focus: rgba(255, 255, 255, .90);
+  --glass-page: rgba(246, 246, 242, .93);
 }
 /* The Material icons are light grey files; invert them on light, except
    on the red close button. */
@@ -315,7 +318,40 @@ popover.protection-panel expander > title:focus-visible,
 .browser-preferences .preferences-address:focus-within,
 .browser-preferences.preferences-keyboard .preferences-engines button:focus-visible,
 .browser-preferences .preferences-save:focus-visible { border-color: var(--fg-muted); }
-.browser-preferences .dim-label { color: var(--fg-muted); }
+.browser-preferences .dim-label { color: var(--fg-muted); opacity: 1; }
+
+/* Switches in the browser's own style: a flat pill on the field colour that
+   fills with the accent when on, with a round knob that turns from dim to
+   the base colour. GTK slides the knob; the colours ease alongside. */
+.browser-preferences switch {
+  min-width: 38px;
+  min-height: 20px;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--field);
+  background-image: none;
+  box-shadow: none;
+  outline: none;
+  transition: background-color 200ms cubic-bezier(.2, 0, 0, 1), border-color 200ms cubic-bezier(.2, 0, 0, 1);
+}
+.browser-preferences switch:hover { border-color: var(--line-strong); }
+.browser-preferences switch:checked { background: var(--accent); border-color: var(--accent); }
+.browser-preferences switch > slider {
+  min-width: 20px;
+  min-height: 20px;
+  margin: 0;
+  border: none;
+  border-radius: 999px;
+  background: var(--fg-dim);
+  background-image: none;
+  box-shadow: none;
+  transition: background-color 200ms cubic-bezier(.2, 0, 0, 1);
+}
+.browser-preferences switch:checked > slider { background: var(--base); }
+.browser-preferences switch:disabled { opacity: .4; }
+.browser-preferences switch > image { opacity: 0; -gtk-icon-size: 0; }
+.browser-preferences.preferences-keyboard switch:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; }
 
 .browser-preferences .preferences-save:disabled { background: var(--field); color: var(--fg-dim); border-color: transparent; }
 .browser-preferences .preferences-error { color: #d71920; }

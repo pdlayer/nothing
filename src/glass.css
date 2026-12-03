@@ -37,7 +37,9 @@ window.compositor-glass .browser-tabs > header button.close-window:hover {
   background-image: none;
 }
 
-window.compositor-glass .preferences-tab,
+/* Settings are content: a denser tint over the blur keeps the text
+   readable over any desktop, while the chrome around it stays glass. */
+window.compositor-glass .preferences-tab { background: var(--glass-page); }
 window.compositor-glass .preferences-tab scrolledwindow,
 window.compositor-glass .preferences-tab viewport {
   background: transparent;
