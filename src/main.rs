@@ -1051,9 +1051,13 @@ impl Browser {
                     let icon = gtk::gdk::pixbuf_get_from_texture(&texture)?;
                     icon.scale_simple(14, 14, gtk::gdk_pixbuf::InterpType::Bilinear)
                 });
+                // Only the bundled glyph is inverted on the light theme;
+                // site icons keep their own colours.
                 if let Some(thumbnail) = thumbnail {
+                    icon.remove_css_class("glyph");
                     icon.set_paintable(Some(&gtk::gdk::Texture::for_pixbuf(&thumbnail)));
                 } else {
+                    icon.add_css_class("glyph");
                     icon.set_from_gicon(&fallback);
                 }
             });

@@ -293,10 +293,15 @@ popover.protection-panel expander > title:focus-visible,
 /* Settings follow Nothing OS 5: groups sit on rounded cards on the page
    colour, compact, with no separator lines between them. */
 .browser-preferences .preferences-card {
-  padding: 14px 16px;
+  padding: 10px 16px 16px;
   border-radius: 18px;
   background: var(--raised);
 }
+/* Every card opens with a title row of the same height, whether it holds
+   a switch, a dropdown or nothing, so titles and the descriptions under
+   them sit at the same offsets in every card. */
+.browser-preferences .preferences-card > box.horizontal,
+.browser-preferences .preferences-card > label:first-child { min-height: 32px; }
 .browser-preferences .preferences-card separator { opacity: 0; min-height: 0; }
 /* Segmented control: a raised pill slides on a field-coloured track. */
 .preferences-engines {

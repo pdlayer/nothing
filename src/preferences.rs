@@ -272,6 +272,7 @@ impl Preferences {
         general.append(&card);
 
         let https_only = gtk::Switch::builder()
+            .valign(gtk::Align::Center)
             .active(state.borrow().https_only)
             .valign(gtk::Align::Center)
             .build();
@@ -297,6 +298,7 @@ impl Preferences {
 
         let switch_row = |title: &str, active: bool, hint: &str| {
             let switch = gtk::Switch::builder()
+                .valign(gtk::Align::Center)
                 .active(active)
                 .valign(gtk::Align::Center)
                 .build();
@@ -430,6 +432,7 @@ impl Preferences {
         row.append(&provider);
         section.append(&row);
         let encrypted = gtk::Switch::builder()
+            .valign(gtk::Align::Center)
             .active(saved_dns.encrypted)
             .valign(gtk::Align::Center)
             .build();
