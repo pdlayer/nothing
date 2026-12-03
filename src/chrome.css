@@ -1,6 +1,6 @@
 window.nothing-window {
   font-family: "Geist", sans-serif;
-  background: #000000;
+  background: #1b1b1b;
   color: #ffffff;
   border-radius: 9px;
 }
@@ -8,7 +8,7 @@ window.nothing-window.maximized, window.nothing-window.fullscreen { border-radiu
 headerbar.navigation {
   min-height: 40px;
   padding: 0 6px;
-  background: #000000;
+  background: #1b1b1b;
   color: #ffffff;
   border: 0;
   border-bottom: 0;
@@ -24,22 +24,22 @@ headerbar.navigation {
   margin: 0;
   box-shadow: none;
 }
-.navigation button:hover, .browser-tabs tab button:hover { background: #242424; }
+.navigation button:hover, .browser-tabs tab button:hover { background: #333333; }
 .navigation entry {
   min-height: 28px;
   margin: 4px 8px;
   padding: 0 12px;
-  background: #161616;
+  background: #2a2a2a;
   color: #ffffff;
   caret-color: #ffffff;
-  border: 1px solid #2b2b2b;
+  border: 1px solid #3a3a3a;
   border-radius: 10px;
   box-shadow: none;
 }
 .navigation entry:focus-within { outline: none; border-color: #6e7070; }
 .navigation entry selection { background: #002f6c; color: white; }
-notebook.browser-tabs { border: none; background: #000000; color: #ffffff; }
-.browser-tabs > header { padding: 0; min-height: 28px; border: none; background: #000000; }
+notebook.browser-tabs { border: none; background: #1b1b1b; color: #ffffff; }
+.browser-tabs > header { padding: 0; min-height: 28px; border: none; background: #1b1b1b; }
 .browser-tabs > header tab {
   color: #b1b3b3;
   background: transparent;
@@ -67,7 +67,7 @@ notebook.browser-tabs { border: none; background: #000000; color: #ffffff; }
 .navigation button:focus-visible { outline: 1px solid #6e7070; outline-offset: -2px; }
 
 .start-page {
-  background-color: #000000;
+  background-color: #1b1b1b;
 
 }
 entry.start-search {
@@ -90,8 +90,8 @@ entry.start-search image.right { margin-left: 12px; -gtk-icon-size: 18px; }
 entry.start-search selection { color: #000000; background: #b1b3b3; }
 .navigation popover contents {
   color: #ffffff;
-  background: #161616;
-  border: 1px solid #333333;
+  background: #2a2a2a;
+  border: 1px solid #444444;
   border-radius: 12px;
   padding: 6px;
 }
@@ -114,7 +114,7 @@ entry.start-search { animation: start-appear 170ms ease-out; }
   background: transparent; border: 0; box-shadow: none;
   border-radius: 5px; transition: background-color 140ms ease-out;
 }
-.browser-tabs > header button:hover { background-color: #242424; }
+.browser-tabs > header button:hover { background-color: #333333; }
 .browser-tabs > header button.close-window:hover { background-color: #c8102e; }
 .navigation-edge { padding: 6px 0 0; }
 .navigation-grip {
@@ -122,9 +122,9 @@ entry.start-search { animation: start-appear 170ms ease-out; }
   background: #6e7070; box-shadow: none;
 }
 popover.protection-panel > contents {
-  background: #000000;
+  background: #1b1b1b;
   color: #ffffff;
-  border: 1px solid #2b2b2b;
+  border: 1px solid #3a3a3a;
   border-radius: 12px;
   padding: 0;
   box-shadow: 0 8px 24px alpha(black, .32);
@@ -132,7 +132,7 @@ popover.protection-panel > contents {
 .blocker-settings { color: #ffffff; font-size: 13px; }
 .blocker-settings .panel-title { font-size: 22px; }
 .blocker-settings .site-name { color: #b1b3b3; font-size: 12px; }
-.blocker-settings separator { background: #2b2b2b; }
+.blocker-settings separator { background: #3a3a3a; }
 .blocker-settings button {
   min-height: 30px;
   padding: 0 12px;
@@ -144,20 +144,20 @@ popover.protection-panel > contents {
   box-shadow: none;
   text-shadow: none;
 }
-.blocker-settings button:hover { background: #1f1f1f; }
+.blocker-settings button:hover { background: #303030; }
 .blocker-settings button:disabled { color: #6e7070; }
 .blocker-settings .blocker-site-choice {
   padding: 3px;
-  border: 1px solid #2b2b2b;
+  border: 1px solid #3a3a3a;
   border-radius: 9px;
-  background: #0e0e0e;
+  background: #232323;
 }
 .blocker-settings .blocker-site-choice button { color: #b1b3b3; }
-.blocker-settings .blocker-site-choice button:checked { background: #2b2b2b; color: #ffffff; }
-.blocker-settings button.blocker-toggle { min-width: 36px; background: #161616; color: #b1b3b3; }
-.blocker-settings button.blocker-toggle:checked { background: #2b2b2b; color: #ffffff; }
-.blocker-settings button.blocker-tool { background: #161616; }
-.blocker-settings button.blocker-tool:hover { background: #1f1f1f; }
+.blocker-settings .blocker-site-choice button:checked { background: #3a3a3a; color: #ffffff; }
+.blocker-settings button.blocker-toggle { min-width: 36px; background: #2a2a2a; color: #b1b3b3; }
+.blocker-settings button.blocker-toggle:checked { background: #3a3a3a; color: #ffffff; }
+.blocker-settings button.blocker-tool { background: #2a2a2a; }
+.blocker-settings button.blocker-tool:hover { background: #303030; }
 .blocker-settings .blocker-lists > title { padding: 4px 0; color: #dcd7d2; }
 .blocker-settings .blocker-status { color: #dcd7d2; }
 .blocker-settings button.blocker-apply { background: #dcd7d2; color: #000000; min-height: 34px; }
@@ -175,11 +175,11 @@ popover.protection-panel > contents {
 .browser-tabs > header button.new-tab,
 .browser-tabs > header .window-controls button,
 .window-bar .window-controls button {
-  background-image: linear-gradient(to bottom, transparent 12%, alpha(#000000, .18) 38%, alpha(#000000, .70) 72%, #000000 100%);
+  background-image: linear-gradient(to bottom, transparent 12%, alpha(#1b1b1b, .18) 38%, alpha(#1b1b1b, .70) 72%, #1b1b1b 100%);
 }
 .browser-tabs > header button.new-tab:hover,
 .browser-tabs > header .window-controls button:hover,
-.window-bar .window-controls button:hover { background-color: #1f1f1f; }
+.window-bar .window-controls button:hover { background-color: #303030; }
 .browser-tabs > header .window-controls button.close-window:hover,
 .window-bar .window-controls button.close-window:hover { background-color: #8c0b20; }
 
@@ -198,15 +198,15 @@ popover.protection-panel expander > title:focus-visible,
   box-shadow: none;
 }
 
-.preferences-tab { background: #000000; color: #ffffff; }
+.preferences-tab { background: #1b1b1b; color: #ffffff; }
 .browser-preferences { min-width: 400px; font-size: 13px; }
 .preferences-title { font-size: 32px; }
-.browser-preferences separator { color: #2b2b2b; background: #2b2b2b; }
+.browser-preferences separator { color: #2b2b2b; background: #3a3a3a; }
 .preferences-engines {
   padding: 3px;
-  border: 1px solid #2b2b2b;
+  border: 1px solid #3a3a3a;
   border-radius: 9px;
-  background: #0e0e0e;
+  background: #232323;
 }
 .browser-preferences .preferences-engines button,
 .browser-preferences .preferences-save,
@@ -227,8 +227,8 @@ popover.protection-panel expander > title:focus-visible,
 .browser-preferences .preferences-engines button:checked { background: transparent; color: #ffffff; }
 .browser-preferences .preferences-address {
   min-height: 36px;
-  background: #161616;
-  border-color: #2b2b2b;
+  background: #2a2a2a;
+  border-color: #3a3a3a;
 }
 .browser-preferences .preferences-address selection { background: #dcd7d2; color: #000000; }
 .browser-preferences .preferences-save { background: #dcd7d2; color: #000000; min-height: 34px; }
@@ -238,7 +238,7 @@ popover.protection-panel expander > title:focus-visible,
 .browser-preferences .preferences-save:focus-visible { border-color: #b1b3b3; }
 .browser-preferences .dim-label { color: #b1b3b3; }
 
-.browser-preferences .preferences-save:disabled { background: #161616; color: #6e7070; border-color: transparent; }
+.browser-preferences .preferences-save:disabled { background: #2a2a2a; color: #6e7070; border-color: transparent; }
 .browser-preferences .preferences-error { color: #d71920; }
 
 
@@ -253,28 +253,28 @@ popover.protection-panel expander > title:focus-visible,
 .find-bar {
   padding: 4px 4px 4px 6px;
   border-radius: 10px;
-  background: #000000;
+  background: #1b1b1b;
   color: #ffffff;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
 }
 .find-bar entry {
   min-height: 28px;
   border-radius: 7px;
-  border: 1px solid #2b2b2b;
-  background: #161616;
+  border: 1px solid #3a3a3a;
+  background: #2a2a2a;
   color: #ffffff;
   caret-color: #ffffff;
   box-shadow: none;
 }
 .find-bar entry:focus-within { outline: none; border-color: #6e7070; }
 .find-bar button { min-width: 28px; min-height: 28px; padding: 0; border-radius: 6px; }
-.find-bar button:hover { background: #242424; }
+.find-bar button:hover { background: #333333; }
 .find-status { color: #b1b3b3; font-size: 12px; margin: 0 4px; font-family: "Geist Mono", monospace; }
 .find-status.find-miss { color: #d71920; }
 .zoom-badge {
   padding: 4px 12px;
   border-radius: 999px;
-  background: rgba(0, 0, 0, 0.92);
+  background: rgba(27, 27, 27, 0.92);
   color: #ffffff;
   font-family: "Geist Mono", monospace;
   font-size: 13px;
@@ -292,12 +292,12 @@ window.compositor-glass.dock-outside {
   border-radius: 0;
 }
 window.nothing-window.dock-outside .browser-card {
-  background: #000000;
+  background: #1b1b1b;
   border-radius: 9px;
   box-shadow: inset 0 0 0 1px alpha(white, 0.06);
 }
 window.compositor-glass.dock-outside .browser-card {
-  background: rgba(0, 0, 0, .44);
+  background: rgba(27, 27, 27, .44);
   backdrop-filter: blur(18px);
 }
 .navigation-dock headerbar.navigation {
@@ -367,7 +367,7 @@ window.compositor-glass.dock-outside .browser-card {
   outline: 1px solid #b1b3b3;
   outline-offset: -2px;
 }
-.browser-preferences > separator { background: #1f1f1f; min-width: 1px; }
+.browser-preferences > separator { background: #303030; min-width: 1px; }
 .preferences-heading { font-size: 25px; }
 @keyframes heading-in-a {
   from { opacity: 0; transform: translateY(6px); }
@@ -388,26 +388,26 @@ window.compositor-glass.dock-outside .browser-card {
 
 .preferences-group { color: #b1b3b3; font-size: 12px; font-weight: 600; margin-top: 4px; }
 .preferences-shortcuts {
-  border: 1px solid #1f1f1f;
+  border: 1px solid #303030;
   border-radius: 10px;
-  background: #0e0e0e;
+  background: #232323;
 }
-.shortcut-row { min-height: 40px; padding: 0 8px 0 14px; border-bottom: 1px solid #1f1f1f; }
+.shortcut-row { min-height: 40px; padding: 0 8px 0 14px; border-bottom: 1px solid #303030; }
 .preferences-shortcuts > .shortcut-row:last-child { border-bottom: 0; }
 .browser-preferences button.shortcut-key {
   min-height: 26px;
   min-width: 90px;
   padding: 0 10px;
-  border: 1px solid #2b2b2b;
+  border: 1px solid #3a3a3a;
   border-radius: 7px;
-  background: #161616;
+  background: #2a2a2a;
   color: #ffffff;
   box-shadow: none;
   font-family: "Geist Mono", monospace;
   font-size: 12px;
   transition: background-color 160ms ease-out, border-color 160ms ease-out, color 160ms ease-out;
 }
-.browser-preferences button.shortcut-key:hover { background: #1f1f1f; }
+.browser-preferences button.shortcut-key:hover { background: #303030; }
 @keyframes shortcut-listen {
   from { border-color: #6e7070; }
   to { border-color: #dcd7d2; }
@@ -426,7 +426,7 @@ window.compositor-glass.dock-outside .browser-card {
   color: #b1b3b3;
   font-size: 12px;
 }
-.browser-preferences button.shortcut-reset:hover { color: #ffffff; background: #1f1f1f; }
+.browser-preferences button.shortcut-reset:hover { color: #ffffff; background: #303030; }
 .shortcut-status { color: #b1b3b3; font-size: 12px; }
 
 /* Drop-down lists in Settings, drawn by Nothing instead of GTK's default. */
@@ -434,8 +434,8 @@ window.compositor-glass.dock-outside .browser-card {
   min-height: 32px;
   padding: 0 8px 0 12px;
   border-radius: 8px;
-  border: 1px solid #2b2b2b;
-  background: #0e0e0e;
+  border: 1px solid #3a3a3a;
+  background: #232323;
   background-image: none;
   color: #ffffff;
   box-shadow: none;
@@ -443,8 +443,8 @@ window.compositor-glass.dock-outside .browser-card {
   outline: none;
   transition: background-color 140ms ease-out, border-color 140ms ease-out;
 }
-.browser-preferences menubutton.nothing-dropdown > button:hover { background: #161616; border-color: #333333; }
-.browser-preferences menubutton.nothing-dropdown > button:checked { background: #161616; border-color: #6e7070; }
+.browser-preferences menubutton.nothing-dropdown > button:hover { background: #2a2a2a; border-color: #444444; }
+.browser-preferences menubutton.nothing-dropdown > button:checked { background: #2a2a2a; border-color: #6e7070; }
 .browser-preferences.preferences-keyboard menubutton.nothing-dropdown > button:focus-visible { border-color: #b1b3b3; }
 menubutton.nothing-dropdown .dropdown-chevron {
   transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
@@ -456,12 +456,12 @@ popover.nothing-menu > contents {
   min-width: 168px;
   padding: 4px;
   border-radius: 12px;
-  border: 1px solid #2b2b2b;
-  background: #0e0e0e;
+  border: 1px solid #3a3a3a;
+  background: #232323;
   box-shadow: 0 10px 28px alpha(black, 0.5);
 }
 window.compositor-glass popover.nothing-menu {
-  background: rgba(0, 0, 0, .44);
+  background: rgba(27, 27, 27, .44);
   backdrop-filter: blur(18px);
   border-radius: 12px;
 }
@@ -489,10 +489,10 @@ popover.nothing-menu button.menu-row {
   color: #dcd7d2;
   transition: background-color 120ms ease-out, color 120ms ease-out;
 }
-popover.nothing-menu button.menu-row:hover { background: #1f1f1f; color: #ffffff; }
-popover.nothing-menu button.menu-row:active { background: #2b2b2b; }
+popover.nothing-menu button.menu-row:hover { background: #303030; color: #ffffff; }
+popover.nothing-menu button.menu-row:active { background: #3a3a3a; }
 popover.nothing-menu button.menu-row.selected { color: #ffffff; }
-popover.nothing-menu button.menu-row:focus-visible { background: #1f1f1f; }
+popover.nothing-menu button.menu-row:focus-visible { background: #303030; }
 
 /* Window controls and the new-tab button sit against the top edge of the
    window, so their hover fill meets it square instead of rounding away. */
@@ -508,13 +508,13 @@ popover.nothing-menu button.menu-row:focus-visible { background: #1f1f1f; }
   min-width: 300px;
   padding: 14px 14px 12px;
   border-radius: 12px;
-  border: 1px solid #2b2b2b;
-  background: #0e0e0e;
+  border: 1px solid #3a3a3a;
+  background: #232323;
   color: #ffffff;
   box-shadow: 0 10px 28px alpha(black, 0.5);
 }
 window.compositor-glass .permission-prompt {
-  background: rgba(0, 0, 0, .72);
+  background: rgba(27, 27, 27, .72);
   backdrop-filter: blur(18px);
 }
 .permission-message { font-size: 17px; }
@@ -522,15 +522,15 @@ window.compositor-glass .permission-prompt {
   min-height: 30px;
   padding: 0 14px;
   border-radius: 8px;
-  border: 1px solid #2b2b2b;
-  background: #161616;
+  border: 1px solid #3a3a3a;
+  background: #2a2a2a;
   background-image: none;
   color: #ffffff;
   box-shadow: none;
   text-shadow: none;
   transition: background-color 120ms ease-out;
 }
-.permission-prompt button:hover { background: #1f1f1f; }
+.permission-prompt button:hover { background: #303030; }
 .permission-prompt button.permission-allow { background: #dcd7d2; border-color: #dcd7d2; color: #000000; }
 .permission-prompt button.permission-allow:hover { background: #ffffff; }
 
@@ -555,7 +555,7 @@ window.compositor-glass .permission-prompt {
   font-size: 12px;
   transition: background-color 120ms ease-out, color 120ms ease-out;
 }
-.downloads-panel button.download-action:hover { background: #1f1f1f; color: #ffffff; }
+.downloads-panel button.download-action:hover { background: #303030; color: #ffffff; }
 
 /* Speed graph of a running download. */
 .download-graph-speed { font-family: "Geist Mono", monospace; font-size: 12px; font-weight: 500; color: #ffffff; }
@@ -569,4 +569,12 @@ window.compositor-glass .permission-prompt {
 .permission-message {
   font-family: "Old Standard TT", serif;
   font-weight: 400;
+  /* Room above the caps, so nothing drawn through an opacity layer or a
+     clip can shave the top of the letters. */
+  padding-top: 2px;
 }
+/* At small sizes the regular weight's hairlines (the top of the D, the
+   serifs) fall between pixels and look cut off; the bold holds them. */
+.blocker-settings .panel-title,
+.downloads-heading,
+.permission-message { font-weight: 700; }

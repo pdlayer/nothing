@@ -3,7 +3,7 @@ window.compositor-glass {
   box-shadow: none;
   border: none;
   /* Frosted glass (see frost.rs): black tint, faint grain, soft top rim. */
-  background-color: rgba(0, 0, 0, .44);
+  background-color: rgba(27, 27, 27, .44);
   background-image: url("@GRAIN@");
   backdrop-filter: blur(18px);
   box-shadow: inset 0 1px alpha(white, .06);
@@ -13,7 +13,7 @@ window.compositor-glass notebook.browser-tabs > stack,
 window.compositor-glass .start-page { background: transparent; }
 window.compositor-glass .browser-tabs > header,
 window.compositor-glass headerbar.page-navigation {
-  background: rgba(0, 0, 0, .12);
+  background: rgba(27, 27, 27, .12);
   box-shadow: none;
 }
 window.compositor-glass .page-navigation entry {
@@ -48,7 +48,7 @@ window.compositor-glass .preferences-tab viewport {
    Floating glass is frosted more heavily than the window. */
 window.compositor-glass popover.protection-panel,
 window.compositor-glass popover.nothing-menu {
-  background-color: rgba(0, 0, 0, .56);
+  background-color: rgba(27, 27, 27, .56);
   background-image: url("@GRAIN@");
   backdrop-filter: blur(24px);
   border-radius: 12px;
@@ -62,13 +62,13 @@ window.compositor-glass popover.protection-panel > contents {
 }
 
 window.compositor-glass.dock-outside .browser-card {
-  background-color: rgba(0, 0, 0, .44);
+  background-color: rgba(27, 27, 27, .44);
   background-image: url("@GRAIN@");
   backdrop-filter: blur(18px);
   box-shadow: inset 0 1px alpha(white, .06), inset 0 0 0 1px alpha(white, .05);
 }
 window.compositor-glass .permission-prompt {
-  background-color: rgba(0, 0, 0, .58);
+  background-color: rgba(27, 27, 27, .58);
   background-image: url("@GRAIN@");
   backdrop-filter: blur(24px);
   border-color: alpha(white, .07);

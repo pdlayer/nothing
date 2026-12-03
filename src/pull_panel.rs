@@ -116,7 +116,10 @@ mod imp {
             snapshot.push_rounded_clip(&shape);
             if !glass {
                 snapshot.append_color(
-                    &gdk::RGBA::new(14. / 255., 14. / 255., 14. / 255., 1.),
+                    &{
+                        let (r, g, b) = crate::theme::surface();
+                        gdk::RGBA::new(r, g, b, 1.)
+                    },
                     &rect,
                 );
             }
@@ -130,7 +133,8 @@ mod imp {
             if glass {
                 crate::frost::rim(snapshot, &shape, shown);
             } else {
-                let edge = gdk::RGBA::new(1., 1., 1., 0.08 * shown);
+                let (r, g, b) = crate::theme::ink();
+                let edge = gdk::RGBA::new(r as f32, g as f32, b as f32, 0.08 * shown);
                 snapshot.append_border(&shape, &[1.; 4], &[edge; 4]);
             }
             if closing {

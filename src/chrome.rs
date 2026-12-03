@@ -42,6 +42,7 @@ pub fn glyph(icon: Icon) -> gtk::Image {
     };
     let bytes = gtk::glib::Bytes::from_static(svg);
     let image = gtk::Image::from_gicon(&gtk::gio::BytesIcon::new(&bytes));
+    image.add_css_class("glyph");
     image.set_pixel_size(match icon {
         Icon::Back | Icon::Forward => 16,
         Icon::New => 24,

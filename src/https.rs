@@ -122,7 +122,7 @@ pub fn fallback_page(insecure: &url::Url, reason: &str) -> String {
 <html><head><meta charset="utf-8"><meta name="color-scheme" content="dark">
 <title>Secure connection unavailable</title>
 <style>
-body {{ margin: 0; min-height: 100vh; display: grid; place-items: center; background: #000000; color: #ffffff; font: 15px/1.5 "Geist", system-ui, sans-serif; }}
+body {{ margin: 0; min-height: 100vh; display: grid; place-items: center; background: #1b1b1b; color: #ffffff; font: 15px/1.5 "Geist", system-ui, sans-serif; }}
 main {{ max-width: 34rem; padding: 2rem; }}
 h1 {{ font-size: 1.4rem; font-weight: 600; margin: 0 0 .75rem; color: #ffc700; }}
 p {{ color: #b1b3b3; margin: 0 0 1rem; }}

@@ -48,6 +48,8 @@ pub struct Preferences {
     pub dns: crate::dns::DnsSettings,
     /// Keyboard shortcuts changed from their defaults, by action name.
     pub shortcuts: crate::shortcuts::Overrides,
+    /// Light, dark, or following the desktop.
+    pub appearance: crate::theme::Appearance,
 }
 
 impl Default for Preferences {
@@ -61,6 +63,7 @@ impl Default for Preferences {
             cookies: crate::privacy::CookiePolicy::default(),
             dns: crate::dns::DnsSettings::default(),
             shortcuts: crate::shortcuts::Overrides::default(),
+            appearance: crate::theme::Appearance::default(),
         }
     }
 }
@@ -142,7 +145,8 @@ impl Preferences {
             cr.arc(x + radius, radius, radius, quarter * 2., quarter * 3.);
             cr.close_path();
             // Neutral, so it sits on the glass without a warm cast.
-            cr.set_source_rgba(1., 1., 1., 0.08);
+            let (r, g, b) = crate::theme::ink();
+            cr.set_source_rgba(r, g, b, 0.08);
             let _ = cr.fill();
         });
         let overlay = gtk::Overlay::new();
@@ -223,6 +227,42 @@ impl Preferences {
         hint.add_css_class("dim-label");
         section.append(&hint);
         general.append(&section);
+
+        // Appearance applies and is saved as soon as it is picked.
+        let appearance_labels: Vec<&'static str> = crate::theme::Appearance::ALL
+            .iter()
+            .map(|appearance| appearance.label())
+            .collect();
+        let saved_appearance = state.borrow().appearance;
+        let appearance_menu = {
+            let state = state.clone();
+            dropdown(
+                &appearance_labels,
+                crate::theme::Appearance::ALL
+                    .iter()
+                    .position(|appearance| *appearance == saved_appearance)
+                    .unwrap_or(0),
+                Rc::new(move |index| {
+                    let Some(appearance) = crate::theme::Appearance::ALL.get(index).copied() else {
+                        return;
+                    };
+                    crate::theme::set(appearance);
+                    state.borrow_mut().appearance = appearance;
+                    if let Err(error) = state.borrow().save() {
+                        eprintln!("Could not save the appearance: {error}");
+                    }
+                }),
+            )
+        };
+        appearance_menu.update_property(&[gtk::accessible::Property::Label("Appearance")]);
+        let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+        let label = gtk::Label::new(Some("Appearance"));
+        label.set_xalign(0.);
+        label.set_hexpand(true);
+        row.append(&label);
+        row.append(&appearance_menu);
+        general.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+        general.append(&row);
 
         let https_only = gtk::Switch::builder()
             .active(state.borrow().https_only)
@@ -600,6 +640,7 @@ impl Preferences {
                     cookies: selected_cookies(),
                     dns,
                     shortcuts: state.borrow().shortcuts.clone(),
+                    appearance: state.borrow().appearance,
                 };
                 next.save()?;
                 Ok(next)
@@ -804,7 +845,8 @@ fn sidebar(
         cr.arc(radius, bottom - radius, radius, quarter, quarter * 2.);
         cr.arc(radius, y + radius, radius, quarter * 2., quarter * 3.);
         cr.close_path();
-        cr.set_source_rgba(1., 1., 1., 0.06);
+        let (r, g, b) = crate::theme::ink();
+        cr.set_source_rgba(r, g, b, 0.06);
         let _ = cr.fill();
         // The mark sits inside the rounded fill instead of on its curved
         // edge, with round caps and soft, blurred ends.
@@ -812,7 +854,7 @@ fn sidebar(
         let length = segment * 0.56;
         let gradient = gtk::cairo::LinearGradient::new(0., top, 0., top + length);
         for (offset, alpha) in [(0., 0.), (0.3, 0.9), (0.5, 1.), (0.7, 0.9), (1., 0.)] {
-            gradient.add_color_stop_rgba(offset, 1., 1., 1., alpha);
+            gradient.add_color_stop_rgba(offset, r, g, b, alpha);
         }
         crate::chrome::rounded_path(cr, 6., top, 3., length, 1.5);
         if cr.set_source(&gradient).is_ok() {

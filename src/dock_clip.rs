@@ -128,14 +128,16 @@ mod imp {
             }
             snapshot.push_rounded_clip(&shape);
             if !glass {
-                snapshot.append_color(&gdk::RGBA::new(0., 0., 0., 1.), &rect);
+                let (r, g, b) = crate::theme::base();
+                snapshot.append_color(&gdk::RGBA::new(r, g, b, 1.), &rect);
             }
             widget.snapshot_child(&child, snapshot);
             snapshot.pop();
             if glass {
                 crate::frost::rim(snapshot, &shape, 1.);
             } else {
-                let edge = gdk::RGBA::new(1., 1., 1., 0.08);
+                let (r, g, b) = crate::theme::ink();
+                let edge = gdk::RGBA::new(r as f32, g as f32, b as f32, 0.08);
                 snapshot.append_border(&shape, &[1.; 4], &[edge; 4]);
             }
         }

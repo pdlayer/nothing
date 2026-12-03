@@ -19,6 +19,7 @@ mod pull_panel;
 mod shortcuts;
 mod swap;
 mod text_effect;
+mod theme;
 mod web_store;
 mod worker_host;
 mod zoom;
@@ -1485,10 +1486,10 @@ fn main() -> Result<()> {
                     "background-image: none;",
                 ),
             };
-            css.load_from_data(&format!("{base}\n{glass}"));
+            css.load_from_data(&format!("{base}\n{glass}\n{}", include_str!("light.css")));
             window.add_css_class("compositor-glass");
         } else {
-            css.load_from_data(base);
+            css.load_from_data(&format!("{base}\n{}", include_str!("light.css")));
         }
         gtk::style_context_add_provider_for_display(
             &gtk::prelude::WidgetExt::display(&window),
@@ -1496,6 +1497,7 @@ fn main() -> Result<()> {
             gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
         );
         window.add_css_class("nothing-window");
+        theme::set(prefs.appearance);
         if window.has_css_class("compositor-glass") {
             window.set_decorated(false);
             chrome::install_resize_edges(&window);

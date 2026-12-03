@@ -96,6 +96,8 @@ The filter engine supports a subset of ABP and uBlock Origin syntax. Scriptlets 
 
 ## Development
 
+Appearance (System, Light or Dark) is under Settings > General; System follows the desktop's colour scheme through the settings portal. The light colours live in `src/light.css`, generated from `src/chrome.css` and `src/glass.css` by `tools/gen_light_css.py` plus the hand-written `src/light-extra.css`; rerun the script after changing colours.
+
 ```sh
 cargo fmt --check
 cargo test --locked

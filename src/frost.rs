@@ -43,7 +43,9 @@ pub fn grain_url() -> Option<String> {
 pub fn paint(snapshot: &gtk::Snapshot, shape: &gsk::RoundedRect, tint: f32, opacity: f32) {
     let rect = shape.bounds();
     snapshot.push_rounded_clip(shape);
-    snapshot.append_color(&gdk::RGBA::new(0., 0., 0., tint * opacity), rect);
+    let (r, g, b) = crate::theme::glass();
+    let tint = (tint + crate::theme::glass_boost()).min(0.9);
+    snapshot.append_color(&gdk::RGBA::new(r, g, b, tint * opacity), rect);
     if let Some(grain) = grain() {
         snapshot.push_opacity(f64::from(opacity));
         snapshot.push_repeat(
@@ -67,6 +69,7 @@ pub fn rim(snapshot: &gtk::Snapshot, shape: &gsk::RoundedRect, opacity: f32) {
         0.,
         0.,
     );
-    let edge = gdk::RGBA::new(1., 1., 1., 0.06 * opacity);
+    let (r, g, b) = crate::theme::ink();
+    let edge = gdk::RGBA::new(r as f32, g as f32, b as f32, 0.06 * opacity);
     snapshot.append_border(shape, &[1.; 4], &[edge; 4]);
 }

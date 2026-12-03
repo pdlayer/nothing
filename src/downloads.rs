@@ -17,8 +17,10 @@ const HOLD_SECS: f64 = 0.45;
 const RED_HOLD_SECS: f64 = 0.30;
 const FADE_SECS: f64 = 0.26;
 
-/// Running downloads: pure white from the Nothing palette.
-const BLUE: (f64, f64, f64) = (1., 1., 1.);
+/// Running downloads: white on dark, black on light (Nothing palette).
+fn blue() -> (f64, f64, f64) {
+    crate::theme::ink()
+}
 /// Failures: Nothing OS widget red, #D71920.
 const RED: (f64, f64, f64) = (215. / 255., 25. / 255., 32. / 255.);
 
@@ -945,7 +947,8 @@ impl Downloads {
                 return;
             };
             let (width, height) = (f64::from(width), f64::from(height));
-            cr.set_source_rgba(1., 1., 1., 0.08);
+            let (r, g, b) = crate::theme::ink();
+            cr.set_source_rgba(r, g, b, 0.08);
             cr.rectangle(0., 0., width, height);
             let _ = cr.fill();
             let right = width * item.fraction.get();
@@ -956,7 +959,7 @@ impl Downloads {
                 right,
                 0.,
                 height,
-                (BLUE.0, BLUE.1, BLUE.2, 1.),
+                (blue().0, blue().1, blue().2, 1.),
                 0.,
                 fade,
             );
@@ -1178,7 +1181,8 @@ fn draw_graph(cr: &cairo::Context, width: f64, height: f64, item: &Item) {
             .collect()
     };
     // Track behind the line, fading as the graph takes over.
-    cr.set_source_rgba(1., 1., 1., 0.08 * (1. - stretch));
+    let (r, g, b) = crate::theme::ink();
+    cr.set_source_rgba(r, g, b, 0.08 * (1. - stretch));
     cr.rectangle(0., baseline - 1., width, 2.);
     let _ = cr.fill();
     // Area under the curve.
@@ -1188,7 +1192,7 @@ fn draw_graph(cr: &cairo::Context, width: f64, height: f64, item: &Item) {
     }
     cr.line_to(reach, baseline);
     cr.close_path();
-    cr.set_source_rgba(BLUE.0, BLUE.1, BLUE.2, 0.14 * ease_out_cubic(rise));
+    cr.set_source_rgba(blue().0, blue().1, blue().2, 0.14 * ease_out_cubic(rise));
     let _ = cr.fill();
     // The curve itself, which starts out as the progress line.
     cr.set_line_width(2. - 0.5 * rise);
@@ -1199,7 +1203,7 @@ fn draw_graph(cr: &cairo::Context, width: f64, height: f64, item: &Item) {
     for (x, y) in points.iter().skip(1) {
         cr.line_to(*x, *y);
     }
-    cr.set_source_rgb(BLUE.0, BLUE.1, BLUE.2);
+    cr.set_source_rgb(blue().0, blue().1, blue().2);
     let _ = cr.stroke();
 }
 
@@ -1212,8 +1216,9 @@ fn draw_bar(
     now: Instant,
     alpha: f64,
 ) {
-    let color = mix(BLUE, RED, state.red());
-    cr.set_source_rgba(0.12, 0.12, 0.12, alpha);
+    let color = mix(blue(), RED, state.red());
+    let track = if crate::theme::light() { 0.84 } else { 0.19 };
+    cr.set_source_rgba(track, track, track, alpha);
     cr.rectangle(0., height - band, width, band);
     let _ = cr.fill();
     let (fill_left, fill_right) = if state.indeterminate {

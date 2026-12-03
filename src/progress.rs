@@ -52,7 +52,19 @@ impl LoadBar {
             // soft, and hardens as the line reaches the far edge.
             let right = width * shown;
             let fade = crate::chrome::FEATHER.min(width - right);
-            crate::chrome::fill_feathered(cr, 0., right, 0., height, (1., 1., 1., alpha), 0., fade);
+            crate::chrome::fill_feathered(
+                cr,
+                0.,
+                right,
+                0.,
+                height,
+                {
+                    let (r, g, b) = crate::theme::ink();
+                    (r, g, b, alpha)
+                },
+                0.,
+                fade,
+            );
         });
         widget.set_valign(gtk::Align::End);
         widget.set_content_height(3);
