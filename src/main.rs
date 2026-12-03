@@ -1486,10 +1486,10 @@ fn main() -> Result<()> {
                     "background-image: none;",
                 ),
             };
-            css.load_from_data(&format!("{base}\n{glass}\n{}", include_str!("light.css")));
+            css.load_from_data(&format!("{base}\n{glass}"));
             window.add_css_class("compositor-glass");
         } else {
-            css.load_from_data(&format!("{base}\n{}", include_str!("light.css")));
+            css.load_from_data(base);
         }
         gtk::style_context_add_provider_for_display(
             &gtk::prelude::WidgetExt::display(&window),

@@ -1,9 +1,10 @@
 //! Light and dark appearance.
 //!
 //! Dark follows Nothing OS 5's dark mode: dark grey (#1b1b1b) rather than
-//! pure black. Light uses N-Grey #f2f2ee as the base. The style sheet carries
-//! the light colours as overrides under `window.light` (light.css); widgets
-//! that draw themselves read the current appearance from here.
+//! pure black. Light uses N-Grey #f2f2ee as the base. The style sheet defines
+//! the palette as CSS variables at the top of chrome.css and the `light`
+//! class redefines them; widgets that draw themselves read the current
+//! appearance from here.
 //!
 //! "System" follows the desktop's colour scheme through the settings portal
 //! (org.freedesktop.appearance color-scheme) and changes live with it.

@@ -3,7 +3,7 @@ window.compositor-glass {
   box-shadow: none;
   border: none;
   /* Frosted glass (see frost.rs): black tint, faint grain, soft top rim. */
-  background-color: rgba(27, 27, 27, .44);
+  background-color: var(--glass);
   background-image: url("@GRAIN@");
   backdrop-filter: blur(18px);
   box-shadow: inset 0 1px alpha(white, .06);
@@ -13,23 +13,23 @@ window.compositor-glass notebook.browser-tabs > stack,
 window.compositor-glass .start-page { background: transparent; }
 window.compositor-glass .browser-tabs > header,
 window.compositor-glass headerbar.page-navigation {
-  background: rgba(27, 27, 27, .12);
+  background: var(--glass-bar);
   box-shadow: none;
 }
 window.compositor-glass .page-navigation entry {
-  background: rgba(20, 20, 20, .42);
+  background: var(--glass-field);
 }
 window.compositor-glass entry.start-search {
-  background-color: rgba(220, 215, 210, .72);
+  background-color: var(--glass-search);
   background-image: url("@GRAIN@");
   box-shadow: inset 0 1px alpha(white, .30);
 }
-window.compositor-glass entry.start-search:focus-within { background-color: rgba(230, 226, 221, .80); }
+window.compositor-glass entry.start-search:focus-within { background-color: var(--glass-search-focus); }
 window.compositor-glass .browser-tabs > header .window-controls button,
 window.compositor-glass .browser-tabs > header button.new-tab { background-image: none; }
 window.compositor-glass .browser-tabs > header .window-controls button:hover,
 window.compositor-glass .browser-tabs > header button.new-tab:hover {
-  background-color: rgba(255, 255, 255, .08);
+  background-color: alpha(var(--tint), .08);
   background-image: none;
 }
 window.compositor-glass .browser-tabs > header button.close-window:hover {
@@ -48,7 +48,7 @@ window.compositor-glass .preferences-tab viewport {
    Floating glass is frosted more heavily than the window. */
 window.compositor-glass popover.protection-panel,
 window.compositor-glass popover.nothing-menu {
-  background-color: rgba(27, 27, 27, .56);
+  background-color: var(--glass-menu);
   background-image: url("@GRAIN@");
   backdrop-filter: blur(24px);
   border-radius: 12px;
@@ -57,21 +57,21 @@ window.compositor-glass popover.nothing-menu {
 
 window.compositor-glass popover.protection-panel > contents {
   background: transparent;
-  border-color: alpha(white, .07);
+  border-color: alpha(var(--tint), .07);
   box-shadow: none;
 }
 
 window.compositor-glass.dock-outside .browser-card {
-  background-color: rgba(27, 27, 27, .44);
+  background-color: var(--glass);
   background-image: url("@GRAIN@");
   backdrop-filter: blur(18px);
   box-shadow: inset 0 1px alpha(white, .06), inset 0 0 0 1px alpha(white, .05);
 }
 window.compositor-glass .permission-prompt {
-  background-color: rgba(27, 27, 27, .58);
+  background-color: var(--glass-prompt);
   background-image: url("@GRAIN@");
   backdrop-filter: blur(24px);
-  border-color: alpha(white, .07);
+  border-color: alpha(var(--tint), .07);
   box-shadow: inset 0 1px alpha(white, .09), 0 10px 28px alpha(black, .5);
 }
 
