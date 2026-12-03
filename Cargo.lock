@@ -1162,10 +1162,12 @@ version = "0.1.0"
 dependencies = [
  "adblock",
  "anyhow",
+ "cc",
  "gstreamer",
  "gtk4",
  "hickory-resolver",
  "libc",
+ "pkg-config",
  "serde",
  "serde_json",
  "tempfile",

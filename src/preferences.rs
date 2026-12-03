@@ -34,6 +34,8 @@ pub struct Preferences {
     pub startup_page: String,
     /// Load pages over HTTPS and ask before falling back to HTTP.
     pub https_only: bool,
+    /// Send Global Privacy Control and Do Not Track with every request.
+    pub privacy_signals: bool,
     pub dns: crate::dns::DnsSettings,
     /// Keyboard shortcuts changed from their defaults, by action name.
     pub shortcuts: crate::shortcuts::Overrides,
@@ -213,6 +215,31 @@ impl Preferences {
         section.append(&hint);
         privacy.append(&section);
 
+        let privacy_signals = gtk::Switch::builder()
+            .active(state.borrow().privacy_signals)
+            .valign(gtk::Align::Center)
+            .build();
+        privacy_signals.update_property(&[gtk::accessible::Property::Label(
+            "Ask sites not to track me",
+        )]);
+        let section = gtk::Box::new(gtk::Orientation::Vertical, 8);
+        let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+        let label = gtk::Label::new(Some("Ask sites not to track me"));
+        label.set_xalign(0.);
+        label.set_hexpand(true);
+        row.append(&label);
+        row.append(&privacy_signals);
+        section.append(&row);
+        let hint = gtk::Label::new(Some(
+            "Sends Global Privacy Control and Do Not Track with every request. Sites decide whether to honour them; in some regions GPC is a legally binding opt-out of data sale.",
+        ));
+        hint.set_xalign(0.);
+        hint.set_wrap(true);
+        hint.set_max_width_chars(52);
+        hint.add_css_class("dim-label");
+        section.append(&hint);
+        privacy.append(&section);
+
         let saved_dns = state.borrow().dns.clone();
         let labels: Vec<&str> = crate::dns::Provider::ALL
             .iter()
@@ -355,6 +382,7 @@ impl Preferences {
             let save = save.downgrade();
             let status = status.downgrade();
             let https_only = https_only.downgrade();
+            let privacy_signals = privacy_signals.downgrade();
             let encrypted = encrypted.downgrade();
             let custom = custom.downgrade();
             let selected_provider = selected_provider.clone();
@@ -364,6 +392,7 @@ impl Preferences {
                     Some(save),
                     Some(status),
                     Some(https_only),
+                    Some(privacy_signals),
                     Some(encrypted),
                     Some(custom),
                 ) = (
@@ -371,6 +400,7 @@ impl Preferences {
                     save.upgrade(),
                     status.upgrade(),
                     https_only.upgrade(),
+                    privacy_signals.upgrade(),
                     encrypted.upgrade(),
                     custom.upgrade(),
                 ) {
@@ -379,6 +409,7 @@ impl Preferences {
                         selected.get() != saved.search
                             || startup.text().trim() != saved.startup_page
                             || https_only.is_active() != saved.https_only
+                            || privacy_signals.is_active() != saved.privacy_signals
                             || selected_provider() != saved.dns.provider
                             || encrypted.is_active() != saved.dns.encrypted
                             || custom.text().trim() != saved.dns.custom,
@@ -391,6 +422,8 @@ impl Preferences {
         startup.connect_changed(move |_| on_edit());
         let on_edit = refresh.clone();
         https_only.connect_active_notify(move |_| on_edit());
+        let on_edit = refresh.clone();
+        privacy_signals.connect_active_notify(move |_| on_edit());
         let on_edit = refresh.clone();
         let relayout = layout_dns.clone();
         on_provider.replace(Some(Rc::new(move || {
@@ -451,6 +484,7 @@ impl Preferences {
                     search: selected.get(),
                     startup_page,
                     https_only: https_only.is_active(),
+                    privacy_signals: privacy_signals.is_active(),
                     dns,
                     shortcuts: state.borrow().shortcuts.clone(),
                 };

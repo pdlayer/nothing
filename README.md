@@ -14,7 +14,7 @@ Extension compatibility varies, and some Chrome APIs are still missing.
 
 ## Build and run
 
-Install a current stable Rust toolchain, `pkg-config`, and the development packages for GTK 4 (4.10 or later), WebKitGTK 6.0, and GStreamer 1.0. On a Wayland compositor that supports the background effect protocol, GTK 4.24 or later enables system blur.
+Install a current stable Rust toolchain, a C compiler, `pkg-config`, and the development packages for GTK 4 (4.10 or later), WebKitGTK 6.0 (including `webkitgtk-web-process-extension-6.0`, which the regular development package provides), and GStreamer 1.0. On a Wayland compositor that supports the background effect protocol, GTK 4.24 or later enables system blur.
 
 ```sh
 git clone https://github.com/pdlayer/nothing.git
@@ -54,6 +54,8 @@ Every shortcut can be changed in **Settings → Keyboard shortcuts**: click it a
 ## Privacy and network
 
 **HTTPS-only mode** upgrades every plain HTTP request, including frames and subresources, to HTTPS. If a site has no working secure version, Nothing shows a warning page instead of falling back silently. You can choose to continue over HTTP for that site until the browser is closed. Local addresses such as `localhost`, `*.local`, and private IP ranges are never upgraded.
+
+**Ask sites not to track me** sends `Sec-GPC: 1` (Global Privacy Control) and `DNT: 1` (Do Not Track) with every request and sets `navigator.globalPrivacyControl` and `navigator.doNotTrack` for page scripts. Sites decide whether to honour them; in some places GPC is a legally binding opt-out of the sale of personal data. WebKitGTK only allows request headers to be changed from inside the web process, so Nothing ships a small web process extension (`src/web_extension.c`) for this.
 
 **DNS** can use the system resolver, Cloudflare, Google, Quad9, AdGuard, or custom servers. With **DNS over HTTPS**, page lookups are encrypted. A custom DNS over HTTPS server is entered as a URL such as `https://dns.example/dns-query`. A plain DNS server is entered as one or more IP addresses.
 

@@ -10,6 +10,7 @@ mod find;
 mod https;
 mod page_clip;
 mod preferences;
+mod privacy;
 mod progress;
 mod shortcuts;
 mod text_effect;
@@ -311,6 +312,7 @@ impl Browser {
             &["https://chromewebstore.google.com/*"],
             &[],
         ));
+        privacy::attach(manager, self.preferences.borrow().privacy_signals);
         for (index, ext) in self.extensions.borrow().iter().enumerate() {
             ext.attach(manager);
             self.register_runtime(manager, index, ext, Some(&ext.world), None);
@@ -817,6 +819,14 @@ impl Browser {
             if let Some(owner) = owner.upgrade() {
                 dns::configure(&owner.preferences.borrow().dns);
                 owner.refresh_https(None);
+                let signals = owner.preferences.borrow().privacy_signals;
+                let views = owner.views();
+                privacy::update(&views, signals);
+                for view in &views {
+                    if let Some(manager) = view.user_content_manager() {
+                        owner.configure(&manager);
+                    }
+                }
             }
         });
         tab.append(&preferences::Preferences::page(
@@ -1471,6 +1481,7 @@ fn main() -> Result<()> {
         });
         text_effect::attach(&b.address);
         dns::configure(&prefs.dns);
+        privacy::install(prefs.privacy_signals);
         b.refresh_https(None);
         let panel = gtk::Revealer::builder()
             .transition_type(gtk::RevealerTransitionType::SlideUp)
