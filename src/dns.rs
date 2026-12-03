@@ -393,7 +393,19 @@ async fn serve(
     )
     .await
     .context("SOCKS handshake timed out")??;
-    tokio::io::copy_bidirectional(&mut client, &mut upstream).await?;
+    let opened = std::time::Instant::now();
+    let peer = upstream.peer_addr().ok();
+    let relayed = tokio::io::copy_bidirectional(&mut client, &mut upstream).await;
+    if net_log() {
+        let seconds = opened.elapsed().as_secs_f32();
+        match &relayed {
+            Ok((sent, received)) => eprintln!(
+                "[net] closed {peer:?}: sent {sent} B, received {received} B in {seconds:.1} s"
+            ),
+            Err(error) => eprintln!("[net] broken {peer:?} after {seconds:.1} s: {error}"),
+        }
+    }
+    relayed?;
     Ok(())
 }
 
@@ -478,6 +490,14 @@ async fn handshake(
     let mut port = [0u8; 2];
     client.read_exact(&mut port).await?;
     let port = u16::from_be_bytes(port);
+    // NOTHING_NO_IPV6=1 connects over IPv4 only, to tell an IPv6 path
+    // problem from anything else.
+    let addresses =
+        if std::env::var_os("NOTHING_NO_IPV6").is_some() && addresses.iter().any(IpAddr::is_ipv4) {
+            addresses.into_iter().filter(IpAddr::is_ipv4).collect()
+        } else {
+            addresses
+        };
     let started = std::time::Instant::now();
     let upstream = connect_fastest(addresses, port).await;
     if net_log() {
