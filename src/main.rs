@@ -15,6 +15,7 @@ mod privacy;
 mod progress;
 mod pull_panel;
 mod shortcuts;
+mod swap;
 mod text_effect;
 mod web_store;
 mod worker_host;

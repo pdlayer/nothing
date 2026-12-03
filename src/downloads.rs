@@ -385,6 +385,8 @@ struct Item {
     /// Current speed and percentage, shown above the graph.
     speed_label: gtk::Label,
     percent_label: gtk::Label,
+    /// Swaps the name and size for the speed and percentage.
+    swap: crate::swap::Swap,
 }
 
 /// How many speed samples the graph shows (a minute at two per second).
@@ -415,15 +417,12 @@ impl Item {
 
     /// Shows the graph state `value` (0 to 1): the name and size fade out
     /// as the line grows into the graph.
+    /// `value` is linear time through the animation; each part applies its
+    /// own easing (see `draw_graph` and `Swap`).
     fn show_graph(&self, value: f64) {
         self.graph.set(value);
-        let text = (1. - value * 2.).clamp(0., 1.);
-        self.title.set_opacity(text);
-        self.status.set_opacity(text);
+        self.swap.set_progress(value);
         self.bar.set_opacity(if value > 0. { 0. } else { 1. });
-        let labels = ((value - 0.5) * 2.).clamp(0., 1.);
-        self.speed_label.set_opacity(labels);
-        self.percent_label.set_opacity(labels);
         self.graph_area.queue_draw();
     }
 
@@ -442,9 +441,9 @@ impl Item {
             let Some(item) = item.upgrade() else {
                 return glib::ControlFlow::Break;
             };
-            let t = (started.elapsed().as_secs_f64() / 0.42).min(1.);
-            let eased = 1. - (1. - t).powi(4);
-            item.show_graph(start + (target - start) * eased);
+            let duration = if target > start { 0.62 } else { 0.38 };
+            let t = (started.elapsed().as_secs_f64() / duration).min(1.);
+            item.show_graph(start + (target - start) * t);
             if t >= 1. {
                 item.graph_tick.borrow_mut().take();
                 glib::ControlFlow::Break
@@ -835,29 +834,29 @@ impl Downloads {
         // Room for the speed graph; the row keeps this height in both states
         // so switching never moves anything else.
         text.set_size_request(-1, 54);
-        text.append(&title);
-        text.append(&status);
-        text.append(&bar);
+        let front = gtk::Box::new(gtk::Orientation::Vertical, 3);
+        front.append(&title);
+        front.append(&status);
         let graph_area = gtk::DrawingArea::new();
         graph_area.set_can_target(false);
         let speed_label = gtk::Label::new(None);
         speed_label.add_css_class("download-graph-speed");
-        speed_label.set_halign(gtk::Align::Start);
-        speed_label.set_valign(gtk::Align::Start);
-        speed_label.set_can_target(false);
-        speed_label.set_opacity(0.);
+        speed_label.set_xalign(0.);
+        speed_label.set_hexpand(true);
         let percent_label = gtk::Label::new(None);
         percent_label.add_css_class("download-status");
-        percent_label.set_halign(gtk::Align::End);
-        percent_label.set_valign(gtk::Align::Start);
-        percent_label.set_can_target(false);
-        percent_label.set_opacity(0.);
+        let back = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        back.set_valign(gtk::Align::Start);
+        back.append(&speed_label);
+        back.append(&percent_label);
+        let swap = crate::swap::Swap::new(&front, &back);
+        swap.set_valign(gtk::Align::Start);
+        text.append(&swap);
+        text.append(&bar);
         let stack = gtk::Overlay::new();
         stack.set_hexpand(true);
         stack.set_child(Some(&text));
         stack.add_overlay(&graph_area);
-        stack.add_overlay(&speed_label);
-        stack.add_overlay(&percent_label);
         let row = gtk::Box::new(gtk::Orientation::Horizontal, 10);
         row.add_css_class("download-row");
         row.append(&stack);
@@ -880,6 +879,7 @@ impl Downloads {
             graph_tick: RefCell::new(None),
             speed_label,
             percent_label,
+            swap,
         });
         let drawn = Rc::downgrade(&item);
         item.graph_area.set_draw_func(move |_, cr, width, height| {
@@ -1101,14 +1101,26 @@ pub fn install(session: &NetworkSession, strip: &gtk::Overlay) -> Rc<Downloads> 
 /// the full width and rises into the speed curve, with the current speed and
 /// percentage fading in above it.
 fn draw_graph(cr: &cairo::Context, width: f64, height: f64, item: &Item) {
-    let shown = item.graph.get();
-    if shown <= 0. || width <= 0. {
+    let t = item.graph.get();
+    if t <= 0. || width <= 0. {
         return;
     }
+    let clamp01 = |x: f64| x.clamp(0., 1.);
+    let ease_out_cubic = |x: f64| 1. - (1. - x).powi(3);
+    // Rises past its mark and settles back, like a spring.
+    let ease_out_back = |x: f64| {
+        let c1 = 1.5;
+        let c3 = c1 + 1.;
+        1. + c3 * (x - 1.).powi(3) + c1 * (x - 1.).powi(2)
+    };
+    // First the filled part of the line stretches across the row...
+    let stretch = ease_out_cubic(clamp01(t / 0.45));
+    // ...then the curve rises out of it from left to right.
+    let rise = clamp01((t - 0.25) / 0.75);
     let baseline = height - 1.;
-    let top = 18.;
+    let top = 20.;
     let fraction = item.fraction.get();
-    let reach = width * (fraction + (1. - fraction) * shown);
+    let reach = width * (fraction + (1. - fraction) * stretch);
     let samples = item.samples.borrow();
     let peak = samples.iter().copied().fold(1., f64::max);
     let points: Vec<(f64, f64)> = if samples.len() < 2 {
@@ -1119,14 +1131,20 @@ fn draw_graph(cr: &cairo::Context, width: f64, height: f64, item: &Item) {
             .iter()
             .enumerate()
             .map(|(index, speed)| {
-                let x = reach * index as f64 / last;
-                let y = baseline - shown * (speed / peak) * (baseline - top);
-                (x, y)
+                let position = index as f64 / last;
+                let delay = 0.4 * position;
+                let lift = if rise > 0. {
+                    ease_out_back(clamp01((rise - delay) / 0.6))
+                } else {
+                    0.
+                };
+                let y = baseline - lift * (speed / peak) * (baseline - top);
+                (reach * position, y.max(1.))
             })
             .collect()
     };
     // Track behind the line, fading as the graph takes over.
-    cr.set_source_rgba(1., 1., 1., 0.08 * (1. - shown));
+    cr.set_source_rgba(1., 1., 1., 0.08 * (1. - stretch));
     cr.rectangle(0., baseline - 1., width, 2.);
     let _ = cr.fill();
     // Area under the curve.
@@ -1136,10 +1154,10 @@ fn draw_graph(cr: &cairo::Context, width: f64, height: f64, item: &Item) {
     }
     cr.line_to(reach, baseline);
     cr.close_path();
-    cr.set_source_rgba(BLUE.0, BLUE.1, BLUE.2, 0.22 * shown);
+    cr.set_source_rgba(BLUE.0, BLUE.1, BLUE.2, 0.22 * ease_out_cubic(rise));
     let _ = cr.fill();
     // The curve itself, which starts out as the progress line.
-    cr.set_line_width(2. - 0.5 * shown);
+    cr.set_line_width(2. - 0.5 * rise);
     cr.set_line_join(cairo::LineJoin::Round);
     cr.set_line_cap(cairo::LineCap::Round);
     let (first_x, first_y) = points[0];
