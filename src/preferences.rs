@@ -324,14 +324,16 @@ impl Preferences {
         save.set_focus_on_click(false);
         actions.append(&status);
         actions.append(&save);
+        // Pages switch instantly and fade in with CSS. A sliding stack drew the
+        // outgoing and incoming pages over each other and relaid them out on
+        // every frame.
         let stack = gtk::Stack::builder()
-            .transition_type(gtk::StackTransitionType::SlideUpDown)
-            .transition_duration(280)
+            .transition_type(gtk::StackTransitionType::None)
             .vhomogeneous(false)
-            .interpolate_size(true)
             .build();
         let keys = shortcuts_page(state.clone());
         for ((name, title), page) in PAGES.iter().zip([&general, &privacy, &network, &keys]) {
+            page.add_css_class("preferences-page");
             stack.add_titled(page, Some(name), title);
         }
         panel.append(&stack);
@@ -588,8 +590,15 @@ fn sidebar(
             if !choice.is_active() {
                 return;
             }
+            let next = !flip.get();
+            flip.set(next);
+            let (add, remove) = if next { ("a", "b") } else { ("b", "a") };
             if let Some(stack) = stack.upgrade() {
                 stack.set_visible_child_name(name);
+                if let Some(page) = stack.visible_child() {
+                    page.remove_css_class(&format!("page-in-{remove}"));
+                    page.add_css_class(&format!("page-in-{add}"));
+                }
             }
             if let Some(actions) = actions.upgrade() {
                 actions.set_visible(name != "shortcuts");
@@ -599,15 +608,8 @@ fn sidebar(
             }
             if let Some(heading) = heading.upgrade() {
                 heading.set_label(label);
-                let next = !flip.get();
-                flip.set(next);
-                let (add, remove) = if next {
-                    ("heading-in-a", "heading-in-b")
-                } else {
-                    ("heading-in-b", "heading-in-a")
-                };
-                heading.remove_css_class(remove);
-                heading.add_css_class(add);
+                heading.remove_css_class(&format!("heading-in-{remove}"));
+                heading.add_css_class(&format!("heading-in-{add}"));
             }
             let Some(indicator) = indicator.upgrade() else {
                 return;
@@ -626,7 +628,7 @@ fn sidebar(
             let started = std::time::Instant::now();
             let active = tick.clone();
             let id = indicator.add_tick_callback(move |indicator, _| {
-                let t = (started.elapsed().as_secs_f64() / 0.32).min(1.);
+                let t = (started.elapsed().as_secs_f64() / 0.26).min(1.);
                 position.set(start + (destination - start) * ease_out_back(t));
                 indicator.queue_draw();
                 if t >= 1. {

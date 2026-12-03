@@ -1757,15 +1757,10 @@ fn main() -> Result<()> {
         layout.set_child(Some(&b.pages));
         layout.add_overlay(&b.find.widget);
         layout.add_overlay(&b.zoom_badge.widget);
-        let (dock, strip, pin_dock) = chrome::navigation_dock(
-            window.upcast_ref(),
-            &bar,
-            &panel,
-            &popover,
-            &protection,
-            &save_strip,
-        );
+        let (dock, strip, dock_handle) =
+            chrome::navigation_dock(&bar, &panel, &popover, &protection, &save_strip);
         let pin_action = gio::SimpleAction::new("pin-dock", None);
+        let pin_dock = dock_handle.pin.clone();
         pin_action.connect_activate(move |_, _| pin_dock());
         window.add_action(&pin_action);
         let keys = gtk::EventControllerKey::new();
@@ -1782,19 +1777,116 @@ fn main() -> Result<()> {
             gtk::glib::Propagation::Proceed
         });
         dock.add_controller(keys);
-        // Keep the dock in its own strip under glass so KWin blurs the desktop
-        // behind it; elsewhere it overlays the page, which needs no strip.
-        let root = gtk::Overlay::new();
-        if window.has_css_class("compositor-glass") {
-            let frame = gtk::Box::new(gtk::Orientation::Vertical, 0);
-            frame.append(&page_clip::PageClip::new(&layout));
-            frame.append(&dock);
-            root.set_child(Some(&frame));
+        // The browser itself is a rounded card. In a normal window the dock sits
+        // below it in a transparent band of the same surface, outside the page.
+        // Maximised or full screen, the dock returns to the auto-hiding bar:
+        // under glass it keeps its own strip so KWin blurs the desktop behind
+        // it, elsewhere it overlays the page.
+        let glass = window.has_css_class("compositor-glass");
+        let root = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        root.add_css_class("browser-root");
+        let card: gtk::Widget = if glass {
+            page_clip::PageClip::new(&layout).upcast()
         } else {
-            layout.add_overlay(&dock);
-            root.set_child(Some(&layout));
+            let card = gtk::Box::new(gtk::Orientation::Vertical, 0);
+            card.set_overflow(gtk::Overflow::Hidden);
+            card.set_vexpand(true);
+            card.append(&layout);
+            card.upcast()
+        };
+        card.add_css_class("browser-card");
+        root.append(&card);
+        if glass {
+            root.append(&dock);
+        } else {
+            chrome::install_resize_edges(&window);
         }
         window.set_child(Some(&root));
+        let refresh_input: Rc<dyn Fn()> = {
+            let window = window.downgrade();
+            let card = card.downgrade();
+            let bar = bar.downgrade();
+            let strip = strip.downgrade();
+            Rc::new(move || {
+                let (Some(window), Some(card), Some(bar), Some(strip)) = (
+                    window.upgrade(),
+                    card.upgrade(),
+                    bar.upgrade(),
+                    strip.upgrade(),
+                ) else {
+                    return;
+                };
+                chrome::update_input_region(
+                    window.upcast_ref(),
+                    &[&card, bar.upcast_ref(), strip.upcast_ref()],
+                );
+            })
+        };
+        let schedule_input: Rc<dyn Fn()> = {
+            let refresh_input = refresh_input.clone();
+            Rc::new(move || {
+                let now = refresh_input.clone();
+                gtk::glib::idle_add_local_once(move || now());
+                // Again once the dock has finished changing shape.
+                let later = refresh_input.clone();
+                gtk::glib::timeout_add_local_once(
+                    std::time::Duration::from_millis(420),
+                    move || later(),
+                );
+            })
+        };
+        let place_dock: Rc<dyn Fn()> = {
+            let window = window.downgrade();
+            let root = root.downgrade();
+            let layout = layout.downgrade();
+            let dock = dock.downgrade();
+            let set_outside = dock_handle.set_outside.clone();
+            let schedule_input = schedule_input.clone();
+            Rc::new(move || {
+                let (Some(window), Some(root), Some(layout), Some(dock)) = (
+                    window.upgrade(),
+                    root.upgrade(),
+                    layout.upgrade(),
+                    dock.upgrade(),
+                ) else {
+                    return;
+                };
+                let outside = !(window.is_maximized() || window.is_fullscreen());
+                if outside {
+                    window.add_css_class("dock-outside");
+                } else {
+                    window.remove_css_class("dock-outside");
+                }
+                if !glass {
+                    let in_root = dock.parent().as_ref() == Some(root.upcast_ref());
+                    let in_layout = dock.parent().as_ref() == Some(layout.upcast_ref());
+                    if outside && !in_root {
+                        if in_layout {
+                            layout.remove_overlay(&dock);
+                        }
+                        root.append(&dock);
+                    } else if !outside && !in_layout {
+                        if in_root {
+                            root.remove(&dock);
+                        }
+                        layout.add_overlay(&dock);
+                    }
+                }
+                set_outside(outside);
+                schedule_input();
+            })
+        };
+        place_dock();
+        let place = place_dock.clone();
+        window.connect_maximized_notify(move |_| place());
+        let place = place_dock.clone();
+        window.connect_fullscreened_notify(move |_| place());
+        let resized = schedule_input.clone();
+        window.connect_default_width_notify(move |_| resized());
+        let resized = schedule_input.clone();
+        window.connect_default_height_notify(move |_| resized());
+        let realized = schedule_input.clone();
+        window.connect_realize(move |_| realized());
         let progress = gtk::DrawingArea::new();
         progress.set_valign(gtk::Align::End);
         progress.set_content_height(3);

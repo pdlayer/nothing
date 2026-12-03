@@ -280,56 +280,71 @@ popover.protection-panel expander > title:focus-visible,
   font-weight: 600;
 }
 
-/* Floating dock: in a normal window the toolbar floats over the page. */
+/* Dock outside the window: in a normal window the browser is a rounded card
+   and the toolbar floats below it in a transparent band of the surface. */
+window.nothing-window.dock-outside,
+window.compositor-glass.dock-outside {
+  background: transparent;
+  backdrop-filter: none;
+  box-shadow: none;
+  border: none;
+  border-radius: 0;
+}
+window.nothing-window.dock-outside .browser-card {
+  background: #1a1b1e;
+  border-radius: 9px;
+  box-shadow: inset 0 0 0 1px alpha(white, 0.06);
+}
+window.compositor-glass.dock-outside .browser-card {
+  background: rgba(22, 22, 24, .44);
+  backdrop-filter: blur(18px);
+}
 .navigation-dock headerbar.navigation {
-  transition: border-radius 340ms cubic-bezier(0.22, 1, 0.36, 1),
-              box-shadow 340ms cubic-bezier(0.22, 1, 0.36, 1),
+  transition: border-radius 360ms cubic-bezier(0.22, 1, 0.36, 1),
+              box-shadow 360ms cubic-bezier(0.22, 1, 0.36, 1),
               background-color 200ms ease-out;
 }
-.navigation-dock.floating headerbar.navigation {
+.navigation-dock.outside headerbar.navigation {
   border-radius: 16px;
-  background: alpha(#191919, 0.96);
-  box-shadow: 0 8px 24px alpha(black, 0.45), 0 0 0 1px alpha(white, 0.07);
+  background: #191919;
+  box-shadow: 0 6px 18px alpha(black, 0.5), 0 0 0 1px alpha(white, 0.08);
 }
-.navigation-dock .navigation-grip {
-  transition: border-radius 340ms cubic-bezier(0.22, 1, 0.36, 1),
-              background-color 200ms ease-out, min-height 200ms ease-out;
+window.compositor-glass .navigation-dock.outside headerbar.navigation {
+  background: rgba(22, 22, 24, .55);
+  backdrop-filter: blur(18px);
 }
-.navigation-dock.floating .navigation-grip {
-  min-height: 4px;
-  border-radius: 999px;
-  background: #77777a;
-}
-.navigation-dock.floating .navigation-edge:hover .navigation-grip { background: #a3a3a6; }
+.navigation-dock .navigation-grip { transition: opacity 200ms ease-out; }
+.navigation-dock.outside .navigation-grip { opacity: 0; }
+.navigation-dock.outside .navigation-edge { padding-top: 8px; }
 .navigation-dock.pinned .navigation-grip { background: #b9b6af; }
 
 @keyframes dock-rise-a {
-  from { opacity: 0; transform: translateY(14px) scale(0.94); }
+  from { opacity: 0; transform: translateY(16px) scale(0.94); }
   to { opacity: 1; transform: none; }
 }
 @keyframes dock-rise-b {
-  from { opacity: 0; transform: translateY(14px) scale(0.94); }
+  from { opacity: 0; transform: translateY(16px) scale(0.94); }
   to { opacity: 1; transform: none; }
 }
-.navigation-dock.floating headerbar.navigation.dock-rise-a {
-  animation: dock-rise-a 380ms cubic-bezier(0.34, 1.4, 0.64, 1);
+.navigation-dock.outside headerbar.navigation.dock-rise-a {
+  animation: dock-rise-a 420ms cubic-bezier(0.34, 1.4, 0.64, 1);
 }
-.navigation-dock.floating headerbar.navigation.dock-rise-b {
-  animation: dock-rise-b 380ms cubic-bezier(0.34, 1.4, 0.64, 1);
+.navigation-dock.outside headerbar.navigation.dock-rise-b {
+  animation: dock-rise-b 420ms cubic-bezier(0.34, 1.4, 0.64, 1);
 }
 
 /* Dock buttons lift slightly under the pointer and press in on click. */
-.navigation-dock.floating .page-navigation > box > button,
-.navigation-dock.floating .page-navigation menubutton > button {
+.navigation-dock.outside .page-navigation > box > button,
+.navigation-dock.outside .page-navigation menubutton > button {
   transition: transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1),
               background-color 140ms ease-out;
 }
-.navigation-dock.floating .page-navigation > box > button:hover,
-.navigation-dock.floating .page-navigation menubutton > button:hover {
+.navigation-dock.outside .page-navigation > box > button:hover,
+.navigation-dock.outside .page-navigation menubutton > button:hover {
   transform: translateY(-2px) scale(1.12);
 }
-.navigation-dock.floating .page-navigation > box > button:active,
-.navigation-dock.floating .page-navigation menubutton > button:active {
+.navigation-dock.outside .page-navigation > box > button:active,
+.navigation-dock.outside .page-navigation menubutton > button:active {
   transform: scale(0.9);
   transition-duration: 80ms;
 }
@@ -362,8 +377,14 @@ popover.protection-panel expander > title:focus-visible,
   from { opacity: 0; transform: translateY(6px); }
   to { opacity: 1; transform: none; }
 }
-.preferences-heading.heading-in-a { animation: heading-in-a 260ms cubic-bezier(0.22, 1, 0.36, 1); }
-.preferences-heading.heading-in-b { animation: heading-in-b 260ms cubic-bezier(0.22, 1, 0.36, 1); }
+.preferences-heading.heading-in-a { animation: heading-in-a 180ms ease-out; }
+.preferences-heading.heading-in-b { animation: heading-in-b 180ms ease-out; }
+/* Only the incoming page animates, and only its opacity: no overlap with the
+   outgoing page and nothing for GTK to relayout per frame. */
+@keyframes page-in-a { from { opacity: 0; } to { opacity: 1; } }
+@keyframes page-in-b { from { opacity: 0; } to { opacity: 1; } }
+.preferences-page.page-in-a { animation: page-in-a 160ms ease-out; }
+.preferences-page.page-in-b { animation: page-in-b 160ms ease-out; }
 
 .preferences-group { color: #a9a7a2; font-size: 12px; font-weight: 600; margin-top: 4px; }
 .preferences-shortcuts {

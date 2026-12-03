@@ -24,7 +24,7 @@ cargo run --locked
 
 Open Settings with **Ctrl+,** or the gear in the bottom toolbar. Settings are grouped into General, Privacy & security, Network, and Keyboard shortcuts. Use **Ctrl+L** to focus the address field, **Ctrl+T** to open a tab, and **Ctrl+W** to close it.
 
-In a normal window the bottom toolbar floats over the page as a rounded dock and rises into view when the pointer reaches the bottom edge. Maximized or full screen, it spans the whole window. The change between the two is animated. **Ctrl+Shift+B** keeps the toolbar visible.
+In a normal window the toolbar is a dock outside the browser: the page is a rounded card, and the dock floats below it, always visible and never covering the page. Clicks beside the dock pass through to whatever is behind the window. Maximized or full screen, the toolbar returns to an auto-hiding bar along the bottom of the page. **Ctrl+Shift+B** keeps that bar visible.
 
 Nothing remembers the zoom level for each site. Ctrl and the scroll wheel also zoom.
 
