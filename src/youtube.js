@@ -1,8 +1,8 @@
 // YouTube serves its ads from its own servers, inside the same player data
 // as the video, so blocking requests cannot remove them. This runs in the
 // page before YouTube's scripts and strips the ad fields from the player
-// data wherever it arrives: the initial page data, JSON.parse and fetch
-// responses from the player API. If an ad still starts, it is skipped.
+// data wherever it arrives: the initial page data, JSON.parse and
+// response.json(). Nothing it does may throw into YouTube's own code. If an ad still starts, it is skipped.
 (() => {
   'use strict';
   const KEYS = ['adPlacements', 'adSlots', 'playerAds', 'adBreakHeartbeatParams'];
@@ -17,7 +17,12 @@
 
   const parse = JSON.parse;
   JSON.parse = function (...args) {
-    return prune(parse.apply(this, args));
+    const data = parse.apply(this, args);
+    try {
+      return prune(data);
+    } catch (_) {
+      return data;
+    }
   };
 
   let initial;
@@ -29,25 +34,18 @@
     });
   } catch (_) {}
 
-  const PLAYER = /\/youtubei\/v1\/(player|next|reel)/;
-  const realFetch = window.fetch;
-  window.fetch = async function (...args) {
-    const response = await realFetch.apply(this, args);
-    const target = args[0] instanceof Request ? args[0].url : String(args[0]);
-    if (!PLAYER.test(target)) return response;
-    try {
-      const data = prune(await response.clone().json());
-      const headers = new Headers(response.headers);
-      headers.delete('content-length');
-      headers.delete('content-encoding');
-      return new Response(JSON.stringify(data), {
-        status: response.status,
-        statusText: response.statusText,
-        headers,
-      });
-    } catch (_) {
-      return response;
-    }
+  // Player API responses are read with response.json(), which does not go
+  // through JSON.parse. Pruning the parsed result keeps the Response itself
+  // untouched: rebuilding it lost its url and type, which YouTube checks.
+  const json = Response.prototype.json;
+  Response.prototype.json = function (...args) {
+    return json.apply(this, args).then((data) => {
+      try {
+        return prune(data);
+      } catch (_) {
+        return data;
+      }
+    });
   };
 
   // YouTube answers ad blocking with an "Experiencing interruptions?"
