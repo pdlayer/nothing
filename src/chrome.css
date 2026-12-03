@@ -315,7 +315,8 @@ window.compositor-glass .navigation-dock.outside headerbar.navigation {
 }
 .navigation-dock .navigation-grip { transition: opacity 200ms ease-out; }
 .navigation-dock.outside .navigation-grip { opacity: 0; }
-.navigation-dock.outside .navigation-edge { padding-top: 8px; }
+.navigation-dock.outside .navigation-edge { padding-top: 0; min-height: 4px; }
+.navigation-dock.outside headerbar.navigation { min-height: 36px; padding: 0 4px; }
 .navigation-dock.pinned .navigation-grip { background: #b9b6af; }
 
 @keyframes dock-rise-a {

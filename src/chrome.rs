@@ -293,12 +293,18 @@ pub fn save_strip(panel: &gtk::Revealer) -> (gtk::DrawingArea, std::rc::Rc<dyn F
     (strip, show)
 }
 
+type SetOutside = std::rc::Rc<dyn Fn(bool)>;
+type Relayout = std::rc::Rc<dyn Fn()>;
+
 pub struct DockHandle {
     /// Keeps the toolbar on screen (Ctrl+Shift+B by default).
     pub pin: std::rc::Rc<dyn Fn()>,
     /// `true` moves the toolbar below the page as a separate dock; `false`
     /// returns it to the auto-hiding bar over the bottom of the page.
     pub set_outside: std::rc::Rc<dyn Fn(bool)>,
+    /// Re-fits the dock after its contents change, such as the address field
+    /// appearing or hiding.
+    pub relayout: std::rc::Rc<dyn Fn()>,
 }
 
 pub fn navigation_dock(
@@ -384,7 +390,7 @@ pub fn navigation_dock(
     protection.connect_visible_notify(move |_| update());
     let update = refresh.clone();
     save_strip.connect_visible_notify(move |_| update());
-    let set_outside = outside_dock(&dock, &strip, bar, panel, always, refresh.clone());
+    let (set_outside, relayout) = outside_dock(&dock, &strip, bar, panel, always, refresh.clone());
     let toggle_dock = dock.downgrade();
     let pin: Rc<dyn Fn()> = Rc::new(move || {
         pinned.set(!pinned.get());
@@ -397,13 +403,22 @@ pub fn navigation_dock(
         }
         refresh();
     });
-    (dock, strip, DockHandle { pin, set_outside })
+    (
+        dock,
+        strip,
+        DockHandle {
+            pin,
+            set_outside,
+            relayout,
+        },
+    )
 }
 
-/// Width of the toolbar when it sits below the window as a dock.
+/// Width of the toolbar when it sits below the window as a dock: just wide
+/// enough for what it currently shows.
 fn dock_width(bar: &gtk::HeaderBar) -> f64 {
     let (_, natural, _, _) = bar.measure(gtk::Orientation::Horizontal, -1);
-    f64::from(natural + 48).clamp(520., 760.)
+    f64::from(natural + 8).min(760.)
 }
 
 fn ease_out(t: f64) -> f64 {
@@ -422,12 +437,12 @@ fn outside_dock(
     panel: &gtk::Revealer,
     always: std::rc::Rc<std::cell::Cell<bool>>,
     refresh: std::rc::Rc<dyn Fn()>,
-) -> std::rc::Rc<dyn Fn(bool)> {
+) -> (SetOutside, Relayout) {
     use std::cell::{Cell, RefCell};
     use std::rc::Rc;
 
     const DURATION: f64 = 0.36;
-    const GAP: f64 = 12.;
+    const GAP: f64 = 8.;
 
     struct Morph {
         progress: Cell<f64>,
@@ -455,7 +470,7 @@ fn outside_dock(
             let side = (((width - dock_width(&bar)) / 2.).max(GAP) * p).round() as i32;
             bar.set_margin_start(side);
             bar.set_margin_end(side);
-            bar.set_margin_bottom((GAP * p).round() as i32);
+            bar.set_margin_bottom((6. * p).round() as i32);
             // Load progress and download indicators line up with the dock.
             strip.set_margin_start(side);
             strip.set_margin_end(side);
@@ -499,8 +514,15 @@ fn outside_dock(
         }
     });
 
+    let relayout: Rc<dyn Fn()> = {
+        let layout = layout.clone();
+        Rc::new(move || {
+            let layout = layout.clone();
+            gtk::glib::idle_add_local_once(move || layout());
+        })
+    };
     let dock = dock.downgrade();
-    Rc::new(move |outside: bool| {
+    let set_outside: Rc<dyn Fn(bool)> = Rc::new(move |outside: bool| {
         let Some(dock) = dock.upgrade() else {
             return;
         };
@@ -538,7 +560,8 @@ fn outside_dock(
             }
         });
         morph.tick.replace(Some(id));
-    })
+    });
+    (set_outside, relayout)
 }
 
 /// Limits pointer input to the visible parts of the window while the dock
@@ -580,6 +603,52 @@ pub fn update_input_region(window: &gtk::Window, visible: &[&gtk::Widget]) {
 
 /// GTK's notebook header is part of the client area. Hand presses on its
 /// unused space to the compositor, leaving the notebook's own controls alone.
+/// GTK shows focus rings after any key press, so a system shortcut such as
+/// Super+Shift+S lit up whichever button was clicked last. Keep focus rings
+/// for keys that actually move focus.
+pub fn keyboard_focus_rings_only(window: &gtk::ApplicationWindow) {
+    use gtk::gdk::{Key, ModifierType};
+    use std::{cell::Cell, rc::Rc};
+    let navigating = Rc::new(Cell::new(false));
+    let keyboard = gtk::EventControllerKey::new();
+    keyboard.set_propagation_phase(gtk::PropagationPhase::Capture);
+    let last = navigating.clone();
+    keyboard.connect_key_pressed(move |_, key, _, modifiers| {
+        let command = modifiers.intersects(
+            ModifierType::ALT_MASK | ModifierType::CONTROL_MASK | ModifierType::SUPER_MASK,
+        );
+        last.set(
+            !command
+                && matches!(
+                    key,
+                    Key::Tab
+                        | Key::ISO_Left_Tab
+                        | Key::Up
+                        | Key::Down
+                        | Key::Left
+                        | Key::Right
+                        | Key::Home
+                        | Key::End
+                        | Key::Page_Up
+                        | Key::Page_Down
+                        | Key::F6
+                ),
+        );
+        gtk::glib::Propagation::Proceed
+    });
+    window.add_controller(keyboard);
+    let pointer = gtk::GestureClick::builder().button(0).build();
+    pointer.set_propagation_phase(gtk::PropagationPhase::Capture);
+    let last = navigating.clone();
+    pointer.connect_pressed(move |_, _, _, _| last.set(false));
+    window.add_controller(pointer);
+    window.connect_focus_visible_notify(move |window| {
+        if window.gets_focus_visible() && !navigating.get() {
+            window.set_focus_visible(false);
+        }
+    });
+}
+
 pub fn track_tab_focus(window: &gtk::ApplicationWindow) {
     use gtk::gdk::{Key, ModifierType};
     let keyboard = gtk::EventControllerKey::new();

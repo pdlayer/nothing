@@ -1474,6 +1474,7 @@ fn main() -> Result<()> {
         b.pages.set_tab_pos(gtk::PositionType::Top);
         b.pages.add_css_class("browser-tabs");
         chrome::track_tab_focus(&window);
+        chrome::keyboard_focus_rings_only(&window);
         chrome::draggable_tab_strip(&b.pages);
         b.pages.set_show_border(false);
         b.address.set_width_chars(36);
@@ -1877,6 +1878,12 @@ fn main() -> Result<()> {
             })
         };
         place_dock();
+        let relayout = dock_handle.relayout.clone();
+        let reshaped = schedule_input.clone();
+        b.address.connect_visible_notify(move |_| {
+            relayout();
+            reshaped();
+        });
         let place = place_dock.clone();
         window.connect_maximized_notify(move |_| place());
         let place = place_dock.clone();
