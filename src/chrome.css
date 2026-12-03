@@ -249,3 +249,161 @@ popover.protection-panel expander > title:focus-visible,
   padding: 0;
   margin: 0;
 }
+
+.find-bar {
+  padding: 4px 4px 4px 6px;
+  border-radius: 10px;
+  background: #191919;
+  color: #efefeb;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+}
+.find-bar entry {
+  min-height: 28px;
+  border-radius: 7px;
+  border: 1px solid #333332;
+  background: #252525;
+  color: #ededee;
+  caret-color: #ededee;
+  box-shadow: none;
+}
+.find-bar entry:focus-within { outline: none; border-color: #858991; }
+.find-bar button { min-width: 28px; min-height: 28px; padding: 0; border-radius: 6px; }
+.find-bar button:hover { background: #383a40; }
+.find-status { color: #a9a7a2; font-size: 12px; margin: 0 4px; }
+.find-status.find-miss { color: #e0796f; }
+.zoom-badge {
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(25, 25, 25, 0.92);
+  color: #efefeb;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* Floating dock: in a normal window the toolbar floats over the page. */
+.navigation-dock headerbar.navigation {
+  transition: border-radius 340ms cubic-bezier(0.22, 1, 0.36, 1),
+              box-shadow 340ms cubic-bezier(0.22, 1, 0.36, 1),
+              background-color 200ms ease-out;
+}
+.navigation-dock.floating headerbar.navigation {
+  border-radius: 16px;
+  background: alpha(#191919, 0.96);
+  box-shadow: 0 8px 24px alpha(black, 0.45), 0 0 0 1px alpha(white, 0.07);
+}
+.navigation-dock .navigation-grip {
+  transition: border-radius 340ms cubic-bezier(0.22, 1, 0.36, 1),
+              background-color 200ms ease-out, min-height 200ms ease-out;
+}
+.navigation-dock.floating .navigation-grip {
+  min-height: 4px;
+  border-radius: 999px;
+  background: #77777a;
+}
+.navigation-dock.floating .navigation-edge:hover .navigation-grip { background: #a3a3a6; }
+.navigation-dock.pinned .navigation-grip { background: #b9b6af; }
+
+@keyframes dock-rise-a {
+  from { opacity: 0; transform: translateY(14px) scale(0.94); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes dock-rise-b {
+  from { opacity: 0; transform: translateY(14px) scale(0.94); }
+  to { opacity: 1; transform: none; }
+}
+.navigation-dock.floating headerbar.navigation.dock-rise-a {
+  animation: dock-rise-a 380ms cubic-bezier(0.34, 1.4, 0.64, 1);
+}
+.navigation-dock.floating headerbar.navigation.dock-rise-b {
+  animation: dock-rise-b 380ms cubic-bezier(0.34, 1.4, 0.64, 1);
+}
+
+/* Dock buttons lift slightly under the pointer and press in on click. */
+.navigation-dock.floating .page-navigation > box > button,
+.navigation-dock.floating .page-navigation menubutton > button {
+  transition: transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1),
+              background-color 140ms ease-out;
+}
+.navigation-dock.floating .page-navigation > box > button:hover,
+.navigation-dock.floating .page-navigation menubutton > button:hover {
+  transform: translateY(-2px) scale(1.12);
+}
+.navigation-dock.floating .page-navigation > box > button:active,
+.navigation-dock.floating .page-navigation menubutton > button:active {
+  transform: scale(0.9);
+  transition-duration: 80ms;
+}
+
+/* Settings: categories in a sidebar, one page at a time. */
+.preferences-sidebar .preferences-title { font-size: 26px; }
+.preferences-sidebar button.preferences-category {
+  min-height: 36px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  box-shadow: none;
+  color: #a9a7a2;
+  transition: color 160ms ease-out;
+}
+.preferences-sidebar button.preferences-category:hover { color: #efefeb; background: alpha(white, 0.03); }
+.preferences-sidebar button.preferences-category:checked { color: #efefeb; background: transparent; }
+.browser-preferences.preferences-keyboard .preferences-sidebar button.preferences-category:focus-visible {
+  outline: 1px solid #a7a299;
+  outline-offset: -2px;
+}
+.browser-preferences > separator { background: #2a2a29; min-width: 1px; }
+.preferences-heading { font-size: 22px; font-weight: 500; }
+@keyframes heading-in-a {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes heading-in-b {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+.preferences-heading.heading-in-a { animation: heading-in-a 260ms cubic-bezier(0.22, 1, 0.36, 1); }
+.preferences-heading.heading-in-b { animation: heading-in-b 260ms cubic-bezier(0.22, 1, 0.36, 1); }
+
+.preferences-group { color: #a9a7a2; font-size: 12px; font-weight: 600; margin-top: 4px; }
+.preferences-shortcuts {
+  border: 1px solid #2f2f2e;
+  border-radius: 10px;
+  background: #1d1d1d;
+}
+.shortcut-row { min-height: 40px; padding: 0 8px 0 14px; border-bottom: 1px solid #2a2a29; }
+.preferences-shortcuts > .shortcut-row:last-child { border-bottom: 0; }
+.browser-preferences button.shortcut-key {
+  min-height: 26px;
+  min-width: 90px;
+  padding: 0 10px;
+  border: 1px solid #3a3a39;
+  border-radius: 7px;
+  background: #262626;
+  color: #e4e5e7;
+  box-shadow: none;
+  font-family: monospace;
+  font-size: 12px;
+  transition: background-color 160ms ease-out, border-color 160ms ease-out, color 160ms ease-out;
+}
+.browser-preferences button.shortcut-key:hover { background: #303030; }
+@keyframes shortcut-listen {
+  from { border-color: #858991; }
+  to { border-color: #d9d6cf; }
+}
+.browser-preferences button.shortcut-key.capturing {
+  background: #efede6;
+  color: #191919;
+  animation: shortcut-listen 700ms ease-in-out infinite alternate;
+}
+.browser-preferences button.shortcut-reset {
+  min-height: 24px;
+  padding: 0 8px;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: #a9a7a2;
+  font-size: 12px;
+}
+.browser-preferences button.shortcut-reset:hover { color: #efefeb; background: #2c2c2b; }
+.shortcut-status { color: #a9a7a2; font-size: 12px; }

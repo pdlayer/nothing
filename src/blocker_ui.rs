@@ -443,6 +443,13 @@ mod tests {
             extensions: Default::default(),
             store_ids: Default::default(),
             store_busy: Default::default(),
+            find: crate::find::FindBar::new(),
+            zoom_badge: crate::zoom::Badge::new(),
+            https_filter: Default::default(),
+            https_exceptions: Default::default(),
+            https_requests: Default::default(),
+            https_fallbacks: Default::default(),
+            closed: Default::default(),
         });
         let settings = Rc::new(RefCell::new(Settings::default()));
         let panel = gtk::Popover::new();

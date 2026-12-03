@@ -6,6 +6,9 @@ A minimalist web browser for Linux, built with Rust, GTK 4, and WebKitGTK. This 
 - Built-in ad blocking with EasyList, per-site exceptions, and an element picker
 - Support for a subset of Chrome Manifest V3 extensions, with installation from the Chrome Web Store or a local CRX package
 - Configurable default search engine and startup page
+- Find in page and per-site zoom
+- HTTPS-only mode
+- Choice of DNS provider, with DNS over HTTPS
 
 Extension compatibility varies, and some Chrome APIs are still missing.
 
@@ -19,7 +22,42 @@ cd nothing
 cargo run --locked
 ```
 
-Open Settings with **Ctrl+,** or the gear in the bottom toolbar. Use **Ctrl+L** to focus the address field, **Ctrl+T** to open a tab, and **Ctrl+W** to close it.
+Open Settings with **Ctrl+,** or the gear in the bottom toolbar. Settings are grouped into General, Privacy & security, Network, and Keyboard shortcuts. Use **Ctrl+L** to focus the address field, **Ctrl+T** to open a tab, and **Ctrl+W** to close it.
+
+In a normal window the bottom toolbar floats over the page as a rounded dock and rises into view when the pointer reaches the bottom edge. Maximized or full screen, it spans the whole window. The change between the two is animated. **Ctrl+Shift+B** keeps the toolbar visible.
+
+Nothing remembers the zoom level for each site. Ctrl and the scroll wheel also zoom.
+
+## Keyboard shortcuts
+
+Every shortcut can be changed in **Settings → Keyboard shortcuts**: click it and press the new keys. Backspace turns a shortcut off and Esc cancels. Changes are saved immediately.
+
+| Action | Default |
+| --- | --- |
+| Back / Forward | Alt+Left / Alt+Right |
+| Reload | Ctrl+R, F5 |
+| Reload without cache | Ctrl+Shift+R, Ctrl+F5 |
+| Focus address bar | Ctrl+L, Alt+D, F6 |
+| New tab / Close tab | Ctrl+T / Ctrl+W, Ctrl+F4 |
+| Reopen closed tab | Ctrl+Shift+T |
+| Next / previous tab | Ctrl+Tab, Ctrl+Page Down / Ctrl+Shift+Tab, Ctrl+Page Up |
+| Go to tab 1-8 / last tab | Ctrl+1...8 / Ctrl+9 |
+| Find in page | Ctrl+F |
+| Next / previous match | Ctrl+G, F3 / Ctrl+Shift+G, Shift+F3 |
+| Zoom in / out / actual size | Ctrl+Plus / Ctrl+Minus / Ctrl+0 |
+| Print | Ctrl+P |
+| Web inspector | Ctrl+Shift+I, F12 |
+| Full screen | F11 |
+| Keep toolbar visible | Ctrl+Shift+B |
+| Settings | Ctrl+, |
+
+## Privacy and network
+
+**HTTPS-only mode** upgrades every plain HTTP request, including frames and subresources, to HTTPS. If a site has no working secure version, Nothing shows a warning page instead of falling back silently. You can choose to continue over HTTP for that site until the browser is closed. Local addresses such as `localhost`, `*.local`, and private IP ranges are never upgraded.
+
+**DNS** can use the system resolver, Cloudflare, Google, Quad9, AdGuard, or custom servers. With **DNS over HTTPS**, page lookups are encrypted. A custom DNS over HTTPS server is entered as a URL such as `https://dns.example/dns-query`. A plain DNS server is entered as one or more IP addresses.
+
+WebKitGTK has no API for replacing its resolver. When a provider other than the system resolver is selected, Nothing runs a SOCKS5 proxy on the loopback interface that only it can use, and sends page connections through it. The proxy resolves host names with [Hickory DNS](https://github.com/hickory-dns/hickory-dns) and connects to sites directly. Local addresses bypass it. Chrome Web Store downloads still use the system resolver because they go through `curl`.
 
 ## Extensions
 

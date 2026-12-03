@@ -32,6 +32,11 @@ impl SearchEngine {
 pub struct Preferences {
     pub search: SearchEngine,
     pub startup_page: String,
+    /// Load pages over HTTPS and ask before falling back to HTTP.
+    pub https_only: bool,
+    pub dns: crate::dns::DnsSettings,
+    /// Keyboard shortcuts changed from their defaults, by action name.
+    pub shortcuts: crate::shortcuts::Overrides,
 }
 
 impl Preferences {
@@ -57,18 +62,22 @@ impl Preferences {
         Ok(())
     }
 
-    pub fn page(state: Rc<RefCell<Self>>, on_saved: Rc<dyn Fn()>) -> gtk::ScrolledWindow {
+    pub fn page(state: Rc<RefCell<Self>>, on_saved: Rc<dyn Fn()>) -> gtk::Box {
+        let general = gtk::Box::new(gtk::Orientation::Vertical, 24);
+        let privacy = gtk::Box::new(gtk::Orientation::Vertical, 24);
+        let network = gtk::Box::new(gtk::Orientation::Vertical, 24);
         let panel = gtk::Box::new(gtk::Orientation::Vertical, 24);
-        panel.add_css_class("browser-preferences");
+        panel.add_css_class("preferences-content");
         panel.set_halign(gtk::Align::Center);
+        panel.set_width_request(460);
         panel.set_margin_top(48);
         panel.set_margin_bottom(32);
-        panel.set_margin_start(24);
-        panel.set_margin_end(24);
-        let title = gtk::Label::new(Some("Settings"));
-        title.set_xalign(0.);
-        title.add_css_class("preferences-title");
-        panel.append(&title);
+        panel.set_margin_start(32);
+        panel.set_margin_end(32);
+        let heading = gtk::Label::new(Some(PAGES[0].1));
+        heading.set_xalign(0.);
+        heading.add_css_class("preferences-heading");
+        panel.append(&heading);
 
         let search = gtk::Box::new(gtk::Orientation::Vertical, 8);
         let label = gtk::Label::new(Some("Default search engine"));
@@ -159,8 +168,8 @@ impl Preferences {
             engines.append(&choice);
         }
         search.append(&track);
-        panel.append(&search);
-        panel.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+        general.append(&search);
+        general.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
 
         let startup = gtk::Entry::builder()
             .placeholder_text("https://example.com")
@@ -179,7 +188,129 @@ impl Preferences {
         hint.set_xalign(0.);
         hint.add_css_class("dim-label");
         section.append(&hint);
-        panel.append(&section);
+        general.append(&section);
+
+        let https_only = gtk::Switch::builder()
+            .active(state.borrow().https_only)
+            .valign(gtk::Align::Center)
+            .build();
+        https_only.update_property(&[gtk::accessible::Property::Label("HTTPS-only mode")]);
+        let section = gtk::Box::new(gtk::Orientation::Vertical, 8);
+        let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+        let label = gtk::Label::new(Some("HTTPS-only mode"));
+        label.set_xalign(0.);
+        label.set_hexpand(true);
+        row.append(&label);
+        row.append(&https_only);
+        section.append(&row);
+        let hint = gtk::Label::new(Some(
+            "Upgrade every page to HTTPS. If a site has no secure version, Nothing asks before opening it over HTTP.",
+        ));
+        hint.set_xalign(0.);
+        hint.set_wrap(true);
+        hint.set_max_width_chars(52);
+        hint.add_css_class("dim-label");
+        section.append(&hint);
+        privacy.append(&section);
+
+        let saved_dns = state.borrow().dns.clone();
+        let labels: Vec<&str> = crate::dns::Provider::ALL
+            .iter()
+            .map(|provider| provider.label())
+            .collect();
+        let provider = gtk::DropDown::from_strings(&labels);
+        provider.set_selected(
+            crate::dns::Provider::ALL
+                .iter()
+                .position(|candidate| *candidate == saved_dns.provider)
+                .unwrap_or(0) as u32,
+        );
+        provider.set_valign(gtk::Align::Center);
+        provider.add_css_class("preferences-dns");
+        provider.update_property(&[gtk::accessible::Property::Label("DNS server")]);
+        let section = gtk::Box::new(gtk::Orientation::Vertical, 8);
+        let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+        let label = gtk::Label::new(Some("DNS server"));
+        label.set_xalign(0.);
+        label.set_hexpand(true);
+        row.append(&label);
+        row.append(&provider);
+        section.append(&row);
+        let encrypted = gtk::Switch::builder()
+            .active(saved_dns.encrypted)
+            .valign(gtk::Align::Center)
+            .build();
+        encrypted.update_property(&[gtk::accessible::Property::Label("DNS over HTTPS")]);
+        let encrypted_row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+        let label = gtk::Label::new(Some("DNS over HTTPS"));
+        label.set_xalign(0.);
+        label.set_hexpand(true);
+        encrypted_row.append(&label);
+        encrypted_row.append(&encrypted);
+        section.append(&encrypted_row);
+        let custom = gtk::Entry::builder()
+            .text(&saved_dns.custom)
+            .hexpand(true)
+            .build();
+        custom.add_css_class("preferences-address");
+        crate::text_effect::attach(&custom);
+        custom.update_property(&[gtk::accessible::Property::Label("Custom DNS server")]);
+        section.append(&custom);
+        let dns_hint = gtk::Label::new(None);
+        dns_hint.set_xalign(0.);
+        dns_hint.set_wrap(true);
+        dns_hint.set_max_width_chars(52);
+        dns_hint.add_css_class("dim-label");
+        section.append(&dns_hint);
+        network.append(&section);
+        let selected_provider = {
+            let provider = provider.downgrade();
+            move || {
+                provider
+                    .upgrade()
+                    .and_then(|provider| {
+                        crate::dns::Provider::ALL
+                            .get(provider.selected() as usize)
+                            .copied()
+                    })
+                    .unwrap_or_default()
+            }
+        };
+        let layout_dns = {
+            let selected_provider = selected_provider.clone();
+            let encrypted_row = encrypted_row.downgrade();
+            let encrypted = encrypted.downgrade();
+            let custom = custom.downgrade();
+            let dns_hint = dns_hint.downgrade();
+            Rc::new(move || {
+                let (Some(encrypted_row), Some(encrypted), Some(custom), Some(dns_hint)) = (
+                    encrypted_row.upgrade(),
+                    encrypted.upgrade(),
+                    custom.upgrade(),
+                    dns_hint.upgrade(),
+                ) else {
+                    return;
+                };
+                let provider = selected_provider();
+                let system = provider == crate::dns::Provider::System;
+                let is_custom = provider == crate::dns::Provider::Custom;
+                encrypted_row.set_visible(!system);
+                custom.set_visible(is_custom);
+                custom.set_placeholder_text(Some(if encrypted.is_active() {
+                    "https://dns.example/dns-query"
+                } else {
+                    "1.1.1.1, 9.9.9.9"
+                }));
+                dns_hint.set_label(if system {
+                    "Pages use the resolver configured on this computer."
+                } else if encrypted.is_active() {
+                    "Page lookups are encrypted and sent to this provider over HTTPS."
+                } else {
+                    "Page lookups are sent unencrypted to this provider."
+                });
+            })
+        };
+        layout_dns();
 
         let actions = gtk::Box::new(gtk::Orientation::Horizontal, 12);
         let status = gtk::Label::new(None);
@@ -193,6 +324,17 @@ impl Preferences {
         save.set_focus_on_click(false);
         actions.append(&status);
         actions.append(&save);
+        let stack = gtk::Stack::builder()
+            .transition_type(gtk::StackTransitionType::SlideUpDown)
+            .transition_duration(280)
+            .vhomogeneous(false)
+            .interpolate_size(true)
+            .build();
+        let keys = shortcuts_page(state.clone());
+        for ((name, title), page) in PAGES.iter().zip([&general, &privacy, &network, &keys]) {
+            stack.add_titled(page, Some(name), title);
+        }
+        panel.append(&stack);
         panel.append(&actions);
         let refresh = {
             let state = state.clone();
@@ -200,14 +342,34 @@ impl Preferences {
             let startup = startup.downgrade();
             let save = save.downgrade();
             let status = status.downgrade();
+            let https_only = https_only.downgrade();
+            let encrypted = encrypted.downgrade();
+            let custom = custom.downgrade();
+            let selected_provider = selected_provider.clone();
             Rc::new(move || {
-                if let (Some(startup), Some(save), Some(status)) =
-                    (startup.upgrade(), save.upgrade(), status.upgrade())
-                {
+                if let (
+                    Some(startup),
+                    Some(save),
+                    Some(status),
+                    Some(https_only),
+                    Some(encrypted),
+                    Some(custom),
+                ) = (
+                    startup.upgrade(),
+                    save.upgrade(),
+                    status.upgrade(),
+                    https_only.upgrade(),
+                    encrypted.upgrade(),
+                    custom.upgrade(),
+                ) {
                     let saved = state.borrow();
                     save.set_sensitive(
                         selected.get() != saved.search
-                            || startup.text().trim() != saved.startup_page,
+                            || startup.text().trim() != saved.startup_page
+                            || https_only.is_active() != saved.https_only
+                            || selected_provider() != saved.dns.provider
+                            || encrypted.is_active() != saved.dns.encrypted
+                            || custom.text().trim() != saved.dns.custom,
                     );
                     status.set_label("");
                 }
@@ -215,6 +377,22 @@ impl Preferences {
         };
         let on_edit = refresh.clone();
         startup.connect_changed(move |_| on_edit());
+        let on_edit = refresh.clone();
+        https_only.connect_active_notify(move |_| on_edit());
+        let on_edit = refresh.clone();
+        let relayout = layout_dns.clone();
+        provider.connect_selected_notify(move |_| {
+            relayout();
+            on_edit();
+        });
+        let on_edit = refresh.clone();
+        let relayout = layout_dns.clone();
+        encrypted.connect_active_notify(move |_| {
+            relayout();
+            on_edit();
+        });
+        let on_edit = refresh.clone();
+        custom.connect_changed(move |_| on_edit());
         let mut child = engines.first_child();
         while let Some(widget) = child {
             child = widget.next_sibling();
@@ -251,9 +429,18 @@ impl Preferences {
                     );
                     url.into()
                 };
+                let dns = crate::dns::DnsSettings {
+                    provider: selected_provider(),
+                    encrypted: encrypted.is_active(),
+                    custom: custom.text().trim().to_owned(),
+                };
+                dns.validate()?;
                 let next = Self {
                     search: selected.get(),
                     startup_page,
+                    https_only: https_only.is_active(),
+                    dns,
+                    shortcuts: state.borrow().shortcuts.clone(),
                 };
                 next.save()?;
                 Ok(next)
@@ -269,6 +456,18 @@ impl Preferences {
                 Err(error) => status.set_label(&error.to_string()),
             }
         });
+        let content = gtk::ScrolledWindow::builder()
+            .hscrollbar_policy(gtk::PolicyType::Never)
+            .child(&panel)
+            .hexpand(true)
+            .vexpand(true)
+            .build();
+        let root = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        root.add_css_class("browser-preferences");
+        root.append(&sidebar(&stack, &heading, &actions, &content));
+        root.append(&gtk::Separator::new(gtk::Orientation::Vertical));
+        root.append(&content);
+        let panel = root.clone();
         let keyboard = gtk::EventControllerKey::new();
         keyboard.set_propagation_phase(gtk::PropagationPhase::Capture);
         let weak_panel = panel.downgrade();
@@ -288,13 +487,396 @@ impl Preferences {
                 panel.remove_css_class("preferences-keyboard");
             }
         });
-        let page = gtk::ScrolledWindow::builder()
-            .hscrollbar_policy(gtk::PolicyType::Never)
-            .child(&panel)
-            .vexpand(true)
-            .build();
-        page.add_controller(keyboard);
-        page.add_controller(pointer);
-        page
+        root.add_controller(keyboard);
+        root.add_controller(pointer);
+        root
     }
+}
+
+/// Settings categories: stack page name and title.
+const PAGES: [(&str, &str); 4] = [
+    ("general", "General"),
+    ("privacy", "Privacy & security"),
+    ("network", "Network"),
+    ("shortcuts", "Keyboard shortcuts"),
+];
+
+/// Ease-out with a small overshoot, so the highlight settles like a spring.
+fn ease_out_back(t: f64) -> f64 {
+    let c1 = 1.3;
+    let c3 = c1 + 1.;
+    1. + c3 * (t - 1.).powi(3) + c1 * (t - 1.).powi(2)
+}
+
+fn sidebar(
+    stack: &gtk::Stack,
+    heading: &gtk::Label,
+    actions: &gtk::Box,
+    content: &gtk::ScrolledWindow,
+) -> gtk::Box {
+    use std::cell::Cell;
+    let sidebar = gtk::Box::new(gtk::Orientation::Vertical, 18);
+    sidebar.add_css_class("preferences-sidebar");
+    sidebar.set_width_request(220);
+    sidebar.set_margin_top(48);
+    sidebar.set_margin_start(20);
+    sidebar.set_margin_end(16);
+    let title = gtk::Label::new(Some("Settings"));
+    title.set_xalign(0.);
+    title.set_margin_start(12);
+    title.add_css_class("preferences-title");
+    sidebar.append(&title);
+
+    let list = gtk::Box::new(gtk::Orientation::Vertical, 2);
+    list.set_homogeneous(true);
+    let position = Rc::new(Cell::new(0.));
+    let tick = Rc::new(RefCell::new(None::<gtk::TickCallbackId>));
+    let indicator = gtk::DrawingArea::new();
+    indicator.set_can_target(false);
+    let current = position.clone();
+    let count = PAGES.len() as f64;
+    indicator.set_draw_func(move |_, cr, width, height| {
+        let segment = (f64::from(height) - 2. * (count - 1.)) / count;
+        if segment <= 8. {
+            return;
+        }
+        let y = current.get() * (segment + 2.);
+        let right = f64::from(width);
+        let bottom = y + segment;
+        let radius = 8.;
+        let quarter = std::f64::consts::FRAC_PI_2;
+        cr.arc(right - radius, y + radius, radius, -quarter, 0.);
+        cr.arc(right - radius, bottom - radius, radius, 0., quarter);
+        cr.arc(radius, bottom - radius, radius, quarter, quarter * 2.);
+        cr.arc(radius, y + radius, radius, quarter * 2., quarter * 3.);
+        cr.close_path();
+        cr.set_source_rgb(44. / 255., 44. / 255., 43. / 255.);
+        let _ = cr.fill();
+        cr.rectangle(0., y + segment * 0.28, 3., segment * 0.44);
+        cr.set_source_rgb(185. / 255., 182. / 255., 175. / 255.);
+        let _ = cr.fill();
+    });
+    let overlay = gtk::Overlay::new();
+    overlay.set_child(Some(&indicator));
+    overlay.add_overlay(&list);
+    overlay.set_measure_overlay(&list, true);
+    sidebar.append(&overlay);
+
+    let flip = Rc::new(Cell::new(false));
+    let mut first: Option<gtk::ToggleButton> = None;
+    for (index, (name, label)) in PAGES.into_iter().enumerate() {
+        let text = gtk::Label::new(Some(label));
+        text.set_xalign(0.);
+        let choice = gtk::ToggleButton::builder().child(&text).build();
+        choice.add_css_class("preferences-category");
+        choice.set_focus_on_click(false);
+        if let Some(first) = &first {
+            choice.set_group(Some(first));
+        } else {
+            first = Some(choice.clone());
+            choice.set_active(true);
+        }
+        let stack = stack.downgrade();
+        let heading = heading.downgrade();
+        let actions = actions.downgrade();
+        let content = content.downgrade();
+        let indicator = indicator.downgrade();
+        let position = position.clone();
+        let tick = tick.clone();
+        let flip = flip.clone();
+        choice.connect_toggled(move |choice| {
+            if !choice.is_active() {
+                return;
+            }
+            if let Some(stack) = stack.upgrade() {
+                stack.set_visible_child_name(name);
+            }
+            if let Some(actions) = actions.upgrade() {
+                actions.set_visible(name != "shortcuts");
+            }
+            if let Some(content) = content.upgrade() {
+                content.vadjustment().set_value(0.);
+            }
+            if let Some(heading) = heading.upgrade() {
+                heading.set_label(label);
+                let next = !flip.get();
+                flip.set(next);
+                let (add, remove) = if next {
+                    ("heading-in-a", "heading-in-b")
+                } else {
+                    ("heading-in-b", "heading-in-a")
+                };
+                heading.remove_css_class(remove);
+                heading.add_css_class(add);
+            }
+            let Some(indicator) = indicator.upgrade() else {
+                return;
+            };
+            if let Some(previous) = tick.borrow_mut().take() {
+                previous.remove();
+            }
+            let destination = index as f64;
+            if !indicator.settings().is_gtk_enable_animations() {
+                position.set(destination);
+                indicator.queue_draw();
+                return;
+            }
+            let start = position.get();
+            let position = position.clone();
+            let started = std::time::Instant::now();
+            let active = tick.clone();
+            let id = indicator.add_tick_callback(move |indicator, _| {
+                let t = (started.elapsed().as_secs_f64() / 0.32).min(1.);
+                position.set(start + (destination - start) * ease_out_back(t));
+                indicator.queue_draw();
+                if t >= 1. {
+                    active.borrow_mut().take();
+                    glib::ControlFlow::Break
+                } else {
+                    glib::ControlFlow::Continue
+                }
+            });
+            tick.replace(Some(id));
+        });
+        list.append(&choice);
+    }
+    sidebar
+}
+
+fn set_override(
+    overrides: &mut crate::shortcuts::Overrides,
+    shortcut: &crate::shortcuts::Shortcut,
+    accels: Vec<String>,
+) {
+    if accels
+        .iter()
+        .map(String::as_str)
+        .eq(shortcut.defaults.iter().copied())
+    {
+        overrides.remove(shortcut.action);
+    } else {
+        overrides.insert(shortcut.action.to_owned(), accels);
+    }
+}
+
+type ShortcutRow = (
+    &'static crate::shortcuts::Shortcut,
+    gtk::Button,
+    gtk::Button,
+);
+
+/// The keyboard shortcuts category. Changes apply and save immediately.
+fn shortcuts_page(state: Rc<RefCell<Preferences>>) -> gtk::Box {
+    use crate::shortcuts::{self, Captured};
+    let page = gtk::Box::new(gtk::Orientation::Vertical, 18);
+    let hint = gtk::Label::new(Some(
+        "Click a shortcut and press the new keys. Backspace turns it off, Esc cancels.",
+    ));
+    hint.set_xalign(0.);
+    hint.set_wrap(true);
+    hint.set_max_width_chars(52);
+    hint.add_css_class("dim-label");
+    page.append(&hint);
+    let status = gtk::Label::new(None);
+    status.set_xalign(0.);
+    status.set_wrap(true);
+    status.add_css_class("shortcut-status");
+
+    let rows: Rc<RefCell<Vec<ShortcutRow>>> = Default::default();
+    let capturing = Rc::new(RefCell::new(None::<&'static str>));
+    let refresh = {
+        let rows = rows.clone();
+        let state = state.clone();
+        let capturing = capturing.clone();
+        Rc::new(move || {
+            let overrides = state.borrow().shortcuts.clone();
+            let active = *capturing.borrow();
+            for (shortcut, key, reset) in rows.borrow().iter() {
+                if active == Some(shortcut.action) {
+                    key.set_label("Press keys…");
+                    key.add_css_class("capturing");
+                } else {
+                    key.set_label(&shortcuts::label(&shortcuts::effective(
+                        &overrides, shortcut,
+                    )));
+                    key.remove_css_class("capturing");
+                }
+                reset.set_visible(overrides.contains_key(shortcut.action));
+            }
+        })
+    };
+    let finish = {
+        let capturing = capturing.clone();
+        let state = state.clone();
+        let refresh = refresh.clone();
+        Rc::new(move || {
+            if capturing.replace(None).is_some() {
+                shortcuts::apply_to_default_app(&state.borrow().shortcuts);
+            }
+            refresh();
+        })
+    };
+    let commit = {
+        let state = state.clone();
+        let status = status.downgrade();
+        Rc::new(
+            move |shortcut: &'static shortcuts::Shortcut, accels: Vec<String>| {
+                let mut moved = Vec::new();
+                let result = {
+                    let mut preferences = state.borrow_mut();
+                    for other in shortcuts::ALL
+                        .iter()
+                        .filter(|other| other.action != shortcut.action)
+                    {
+                        let current = shortcuts::effective(&preferences.shortcuts, other);
+                        let kept: Vec<String> = current
+                            .iter()
+                            .filter(|accel| !accels.iter().any(|new| shortcuts::same(accel, new)))
+                            .cloned()
+                            .collect();
+                        if kept.len() != current.len() {
+                            moved.push(other.label);
+                            set_override(&mut preferences.shortcuts, other, kept);
+                        }
+                    }
+                    set_override(&mut preferences.shortcuts, shortcut, accels);
+                    preferences.save()
+                };
+                if let Some(status) = status.upgrade() {
+                    status.set_label(&match (result, moved.as_slice()) {
+                        (Err(error), _) => format!("Could not save: {error}"),
+                        (Ok(()), []) => String::new(),
+                        (Ok(()), moved) => format!("Removed from {}.", moved.join(", ")),
+                    });
+                }
+            },
+        )
+    };
+
+    for category in shortcuts::CATEGORIES {
+        let title = gtk::Label::new(Some(category));
+        title.set_xalign(0.);
+        title.add_css_class("preferences-group");
+        page.append(&title);
+        let group = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        group.add_css_class("preferences-shortcuts");
+        for shortcut in shortcuts::ALL.iter().filter(|s| s.category == category) {
+            let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+            row.add_css_class("shortcut-row");
+            let label = gtk::Label::new(Some(shortcut.label));
+            label.set_xalign(0.);
+            label.set_hexpand(true);
+            let reset = gtk::Button::with_label("Reset");
+            reset.add_css_class("shortcut-reset");
+            reset.set_valign(gtk::Align::Center);
+            reset.set_focus_on_click(false);
+            let key = gtk::Button::new();
+            key.add_css_class("shortcut-key");
+            key.set_valign(gtk::Align::Center);
+            key.update_property(&[gtk::accessible::Property::Label(shortcut.label)]);
+            row.append(&label);
+            row.append(&reset);
+            row.append(&key);
+            group.append(&row);
+
+            let begin = capturing.clone();
+            let redraw = refresh.clone();
+            key.connect_clicked(move |key| {
+                begin.replace(Some(shortcut.action));
+                // Window shortcuts are checked before the button sees the
+                // keys, so switch them off while a new one is recorded.
+                shortcuts::apply_to_default_app(
+                    &shortcuts::ALL
+                        .iter()
+                        .map(|s| (s.action.to_owned(), Vec::new()))
+                        .collect(),
+                );
+                redraw();
+                key.grab_focus();
+            });
+            let keys = gtk::EventControllerKey::new();
+            keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+            let active = capturing.clone();
+            let done = finish.clone();
+            let commit = commit.clone();
+            let status = status.downgrade();
+            keys.connect_key_pressed(move |_, pressed, _, mods| {
+                if *active.borrow() != Some(shortcut.action) {
+                    return glib::Propagation::Proceed;
+                }
+                let bare = (mods
+                    & (gtk::gdk::ModifierType::CONTROL_MASK
+                        | gtk::gdk::ModifierType::ALT_MASK
+                        | gtk::gdk::ModifierType::SUPER_MASK))
+                    .is_empty();
+                match pressed {
+                    gtk::gdk::Key::Escape if bare => done(),
+                    gtk::gdk::Key::BackSpace | gtk::gdk::Key::Delete if bare => {
+                        commit(shortcut, Vec::new());
+                        done();
+                    }
+                    _ => match shortcuts::capture(pressed, mods) {
+                        Captured::Waiting => (),
+                        Captured::Rejected => {
+                            if let Some(status) = status.upgrade() {
+                                status.set_label(
+                                    "Use Ctrl, Alt or Super with a key, or an F-key on its own.",
+                                );
+                            }
+                        }
+                        Captured::Accelerator(accel) => {
+                            commit(shortcut, vec![accel]);
+                            done();
+                        }
+                    },
+                }
+                glib::Propagation::Stop
+            });
+            key.add_controller(keys);
+            let focus = gtk::EventControllerFocus::new();
+            let active = capturing.clone();
+            let done = finish.clone();
+            focus.connect_leave(move |_| {
+                if *active.borrow() == Some(shortcut.action) {
+                    done();
+                }
+            });
+            key.add_controller(focus);
+
+            let state = state.clone();
+            let redraw = finish.clone();
+            reset.connect_clicked(move |_| {
+                let mut preferences = state.borrow_mut();
+                preferences.shortcuts.remove(shortcut.action);
+                if let Err(error) = preferences.save() {
+                    eprintln!("Could not save shortcuts: {error:#}");
+                }
+                shortcuts::apply_to_default_app(&preferences.shortcuts);
+                drop(preferences);
+                redraw();
+            });
+            rows.borrow_mut().push((shortcut, key, reset));
+        }
+        page.append(&group);
+    }
+    let footer = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+    status.set_hexpand(true);
+    footer.append(&status);
+    let reset_all = gtk::Button::with_label("Reset all");
+    reset_all.add_css_class("preferences-save");
+    let redraw = finish.clone();
+    reset_all.connect_clicked(move |_| {
+        let mut preferences = state.borrow_mut();
+        preferences.shortcuts.clear();
+        if let Err(error) = preferences.save() {
+            eprintln!("Could not save shortcuts: {error:#}");
+        }
+        shortcuts::apply_to_default_app(&preferences.shortcuts);
+        drop(preferences);
+        redraw();
+    });
+    footer.append(&reset_all);
+    page.append(&footer);
+    refresh();
+    page
 }
