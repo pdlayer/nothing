@@ -1,4 +1,5 @@
 window.nothing-window {
+  font-family: "Geist", sans-serif;
   background: #1a1b1e;
   color: #e4e5e7;
   border-radius: 9px;
@@ -72,7 +73,6 @@ notebook.browser-tabs { border: none; background: #1a1b1e; color: #e4e5e7; }
 entry.start-search {
   min-height: 58px;
   padding: 0 18px;
-  font-family: "Inter", sans-serif;
   font-size: 18px;
   font-weight: 400;
   border: 0;
@@ -130,7 +130,7 @@ popover.protection-panel > contents {
   box-shadow: 0 8px 24px alpha(black, .32);
 }
 .blocker-settings { color: #efefeb; font-size: 13px; }
-.blocker-settings .panel-title { font-size: 20px; font-weight: 500; }
+.blocker-settings .panel-title { font-size: 22px; }
 .blocker-settings .site-name { color: #a9a7a2; font-size: 12px; }
 .blocker-settings separator { background: #333332; }
 .blocker-settings button {
@@ -200,7 +200,7 @@ popover.protection-panel expander > title:focus-visible,
 
 .preferences-tab { background: #191919; color: #efefeb; }
 .browser-preferences { min-width: 400px; font-size: 13px; }
-.preferences-title { font-size: 30px; font-weight: 500; }
+.preferences-title { font-size: 32px; }
 .browser-preferences separator { color: #333332; background: #333332; }
 .preferences-engines {
   padding: 3px;
@@ -269,15 +269,16 @@ popover.protection-panel expander > title:focus-visible,
 .find-bar entry:focus-within { outline: none; border-color: #858991; }
 .find-bar button { min-width: 28px; min-height: 28px; padding: 0; border-radius: 6px; }
 .find-bar button:hover { background: #383a40; }
-.find-status { color: #a9a7a2; font-size: 12px; margin: 0 4px; }
+.find-status { color: #a9a7a2; font-size: 12px; margin: 0 4px; font-family: "Geist Mono", monospace; }
 .find-status.find-miss { color: #e0796f; }
 .zoom-badge {
   padding: 4px 12px;
   border-radius: 999px;
   background: rgba(25, 25, 25, 0.92);
   color: #efefeb;
+  font-family: "Geist Mono", monospace;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 500;
 }
 
 /* Dock outside the window: in a normal window the browser is a rounded card
@@ -349,7 +350,7 @@ window.compositor-glass.dock-outside .browser-card {
 }
 
 /* Settings: categories in a sidebar, one page at a time. */
-.preferences-sidebar .preferences-title { font-size: 26px; }
+.preferences-sidebar .preferences-title { font-size: 28px; }
 .preferences-sidebar button.preferences-category {
   min-height: 36px;
   padding: 0 14px;
@@ -367,7 +368,7 @@ window.compositor-glass.dock-outside .browser-card {
   outline-offset: -2px;
 }
 .browser-preferences > separator { background: #2a2a29; min-width: 1px; }
-.preferences-heading { font-size: 22px; font-weight: 500; }
+.preferences-heading { font-size: 25px; }
 @keyframes heading-in-a {
   from { opacity: 0; transform: translateY(6px); }
   to { opacity: 1; transform: none; }
@@ -402,7 +403,7 @@ window.compositor-glass.dock-outside .browser-card {
   background: #262626;
   color: #e4e5e7;
   box-shadow: none;
-  font-family: monospace;
+  font-family: "Geist Mono", monospace;
   font-size: 12px;
   transition: background-color 160ms ease-out, border-color 160ms ease-out, color 160ms ease-out;
 }
@@ -516,7 +517,7 @@ window.compositor-glass .permission-prompt {
   background: rgba(22, 22, 24, .72);
   backdrop-filter: blur(18px);
 }
-.permission-message { font-size: 14px; }
+.permission-message { font-size: 17px; }
 .permission-prompt button {
   min-height: 30px;
   padding: 0 14px;
@@ -535,11 +536,11 @@ window.compositor-glass .permission-prompt {
 
 /* Downloads panel, pulled out of the download line. */
 .downloads-panel { padding: 12px 12px 10px; color: #efefeb; }
-.downloads-heading { font-size: 14px; font-weight: 600; }
+.downloads-heading { font-size: 18px; }
 .download-row { padding: 8px 4px 8px 6px; border-radius: 8px; transition: background-color 120ms ease-out; }
 .download-row:hover { background: alpha(white, 0.04); }
 .download-title { font-size: 13px; }
-.download-status { color: #a9a7a2; font-size: 12px; }
+.download-status { color: #a9a7a2; font-size: 12px; font-feature-settings: "tnum"; }
 .downloads-panel button.download-action {
   min-height: 26px;
   min-width: 26px;
@@ -557,5 +558,16 @@ window.compositor-glass .permission-prompt {
 .downloads-panel button.download-action:hover { background: #2c2c2b; color: #efefeb; }
 
 /* Speed graph of a running download. */
-.download-graph-speed { font-size: 12px; font-weight: 600; color: #efefeb; }
+.download-graph-speed { font-family: "Geist Mono", monospace; font-size: 12px; font-weight: 500; color: #efefeb; }
 .download-row { min-height: 0; }
+
+/* Headings use Old Standard TT, after the serif headlines of Nothing OS 5. */
+.preferences-title,
+.preferences-heading,
+.blocker-settings .panel-title,
+.downloads-heading,
+.permission-message {
+  font-family: "Old Standard TT", serif;
+  font-weight: 400;
+  letter-spacing: -0.2px;
+}

@@ -102,4 +102,4 @@ cargo test --locked
 cargo clippy --locked --all-targets -- -D warnings
 ```
 
-Asset and filter attributions are listed in [Material Symbols](assets/material/NOTICE) and [EasyList](assets/filters/NOTICE).
+Asset and filter attributions are listed in [Material Symbols](assets/material/NOTICE) and [EasyList](assets/filters/NOTICE). The interface uses [Geist and Geist Mono](assets/fonts/OFL-Geist.txt) and [Old Standard TT](assets/fonts/OFL-OldStandardTT.txt) for headings, both under the SIL Open Font License; they are bundled and registered at startup, so nothing is installed system-wide.

@@ -7,6 +7,7 @@ mod downloads;
 mod dust;
 mod extension;
 mod find;
+mod fonts;
 mod https;
 mod page_clip;
 mod permissions;
@@ -1469,6 +1470,7 @@ fn main() -> Result<()> {
             .default_width(1050)
             .default_height(720)
             .build();
+        fonts::install(&window);
         let css = gtk::CssProvider::new();
         let base = include_str!("chrome.css");
         let display = gtk::prelude::WidgetExt::display(&window);

@@ -1167,6 +1167,7 @@ dependencies = [
  "gtk4",
  "hickory-resolver",
  "libc",
+ "pango",
  "pkg-config",
  "serde",
  "serde_json",
