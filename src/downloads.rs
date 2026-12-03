@@ -503,6 +503,9 @@ impl Downloads {
             return;
         }
         let duration = if target > start { 0.34 } else { 0.22 };
+        // Tick callbacks only run while the widget is mapped, and the panel is
+        // hidden while closed, so show it before animating it open.
+        self.panel.set_visible(true);
         let started = Instant::now();
         let id = self.panel.add_tick_callback(move |panel, _| {
             let t = (started.elapsed().as_secs_f64() / duration).min(1.);

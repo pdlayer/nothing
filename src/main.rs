@@ -151,6 +151,21 @@ struct Browser {
     prompt: Rc<permissions::Prompt>,
 }
 
+/// Downloads pages the browser cannot show. WebKitGTK's default only
+/// downloads responses marked as attachments and silently ignores every
+/// other type it cannot display, so a link to a package, archive or ISO
+/// served as `application/octet-stream` did nothing at all.
+fn download_unshowable(decision: &webkit6::PolicyDecision) -> bool {
+    let Some(response) = decision.downcast_ref::<webkit6::ResponsePolicyDecision>() else {
+        return false;
+    };
+    if response.is_main_frame_main_resource() && !response.is_mime_type_supported() {
+        decision.download();
+        return true;
+    }
+    false
+}
+
 /// Remembers the address of a tab that is about to close.
 fn remember_closed(closed: &std::cell::RefCell<Vec<String>>, tab: &gtk::Widget) {
     if let Some(uri) = tab
@@ -935,11 +950,12 @@ impl Browser {
                     .is_some_and(|owner| owner.prompt.handle(view, request, owner.active()))
             });
             let owner = Rc::downgrade(self);
-            view.connect_decide_policy(move |view, decision, kind| {
-                kind == webkit6::PolicyDecisionType::NavigationAction
-                    && owner
-                        .upgrade()
-                        .is_some_and(|owner| owner.check_https(view, decision))
+            view.connect_decide_policy(move |view, decision, kind| match kind {
+                webkit6::PolicyDecisionType::NavigationAction => owner
+                    .upgrade()
+                    .is_some_and(|owner| owner.check_https(view, decision)),
+                webkit6::PolicyDecisionType::Response => download_unshowable(decision),
+                _ => false,
             });
             let owner = Rc::downgrade(self);
             view.connect_load_failed(move |view, _, failing, error| {
