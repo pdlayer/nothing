@@ -100,11 +100,6 @@ mod imp {
             let glass = widget
                 .root()
                 .is_some_and(|root| root.has_css_class("compositor-glass"));
-            let background = if glass {
-                gdk::RGBA::new(0., 0., 0., 0.62)
-            } else {
-                gdk::RGBA::new(0., 0., 0., 1.)
-            };
             snapshot.append_outset_shadow(
                 &shape,
                 &gdk::RGBA::new(0., 0., 0., 0.5),
@@ -113,12 +108,21 @@ mod imp {
                 0.,
                 18.,
             );
+            if glass {
+                crate::frost::paint(snapshot, &shape, 0.50, 1.);
+            }
             snapshot.push_rounded_clip(&shape);
-            snapshot.append_color(&background, &rect);
+            if !glass {
+                snapshot.append_color(&gdk::RGBA::new(0., 0., 0., 1.), &rect);
+            }
             widget.snapshot_child(&child, snapshot);
             snapshot.pop();
-            let edge = gdk::RGBA::new(1., 1., 1., 0.08);
-            snapshot.append_border(&shape, &[1.; 4], &[edge; 4]);
+            if glass {
+                crate::frost::rim(snapshot, &shape, 1.);
+            } else {
+                let edge = gdk::RGBA::new(1., 1., 1., 0.08);
+                snapshot.append_border(&shape, &[1.; 4], &[edge; 4]);
+            }
         }
     }
 }

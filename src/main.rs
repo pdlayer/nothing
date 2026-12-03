@@ -8,6 +8,7 @@ mod dust;
 mod extension;
 mod find;
 mod fonts;
+mod frost;
 mod https;
 mod page_clip;
 mod permissions;
@@ -1475,7 +1476,16 @@ fn main() -> Result<()> {
         let base = include_str!("chrome.css");
         let display = gtk::prelude::WidgetExt::display(&window);
         if gtk::check_version(4, 24, 0).is_none() && display.type_().name() == "GdkWaylandDisplay" {
-            css.load_from_data(&format!("{base}\n{}", include_str!("glass.css")));
+            let glass = include_str!("glass.css");
+            let glass = match frost::grain_url() {
+                Some(url) => glass.replace("@GRAIN@", &url),
+                // Without the grain tile the glass keeps its tint and haze.
+                None => glass.replace("url(\"@GRAIN@\"), ", "").replace(
+                    "background-image: url(\"@GRAIN@\");",
+                    "background-image: none;",
+                ),
+            };
+            css.load_from_data(&format!("{base}\n{glass}"));
             window.add_css_class("compositor-glass");
         } else {
             css.load_from_data(base);
