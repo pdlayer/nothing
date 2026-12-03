@@ -2,21 +2,22 @@ window.compositor-glass {
   /* The undecorated Wayland surface has no outer resize or shadow gutter. */
   box-shadow: none;
   border: none;
-  /* The base is solid; only floating elements stay matte. */
-  background: #000000;
-  backdrop-filter: none;
+  background: rgba(0, 0, 0, .44);
+  backdrop-filter: blur(18px);
 }
 window.compositor-glass notebook.browser-tabs,
 window.compositor-glass notebook.browser-tabs > stack,
 window.compositor-glass .start-page { background: transparent; }
 window.compositor-glass .browser-tabs > header,
 window.compositor-glass headerbar.page-navigation {
-  background: #000000;
+  background: rgba(0, 0, 0, .12);
   box-shadow: none;
 }
 window.compositor-glass .page-navigation entry {
   background: rgba(20, 20, 20, .42);
 }
+window.compositor-glass entry.start-search { background: rgba(220, 215, 210, .78); }
+window.compositor-glass entry.start-search:focus-within { background: rgba(230, 226, 221, .82); }
 window.compositor-glass .browser-tabs > header .window-controls button,
 window.compositor-glass .browser-tabs > header button.new-tab { background-image: none; }
 window.compositor-glass .browser-tabs > header .window-controls button:hover,
@@ -36,11 +37,10 @@ window.compositor-glass .preferences-tab viewport {
 }
 
 
-/* Floating elements are matte: a dense black tint over a compositor blur.
-   The popup has its own Wayland surface. */
+/* Request compositor blur on the native popup, which has its own Wayland surface. */
 window.compositor-glass popover.protection-panel {
-  background: rgba(0, 0, 0, .74);
-  backdrop-filter: blur(24px);
+  background: rgba(0, 0, 0, .44);
+  backdrop-filter: blur(18px);
   border-radius: 12px;
 }
 
