@@ -507,7 +507,7 @@ pub fn navigation_dock(
     )
 }
 
-fn find_center_box(widget: &gtk::Widget) -> Option<gtk::CenterBox> {
+pub fn find_center_box(widget: &gtk::Widget) -> Option<gtk::CenterBox> {
     if let Some(center) = widget.downcast_ref::<gtk::CenterBox>() {
         return Some(center.clone());
     }

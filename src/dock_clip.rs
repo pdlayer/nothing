@@ -64,9 +64,23 @@ mod imp {
             let wanted = self.inner.get().map_or(width, |inner| inner.round() as i32);
             let inner = wanted.max(minimum);
             let offset = (width - inner) / 2;
-            let transform =
-                gsk::Transform::new().translate(&graphene::Point::new(offset as f32, 0.));
-            child.allocate(inner, height, baseline, Some(transform));
+            let place = |x: i32| {
+                let transform =
+                    gsk::Transform::new().translate(&graphene::Point::new(x as f32, 0.));
+                child.allocate(inner, height, baseline, Some(transform));
+            };
+            place(offset);
+            // HeaderBar lays its start and end boxes out with uneven margins
+            // even when one side is empty, so the buttons sat off-centre in
+            // the dock. Centre what is actually visible instead.
+            if self.styled.get()
+                && let Some((left, right)) = content_extent(&self.obj())
+            {
+                let shift = ((width as f32 - left - right) / 2.).round() as i32;
+                if shift != 0 {
+                    place(offset + shift);
+                }
+            }
         }
         fn snapshot(&self, snapshot: &gtk::Snapshot) {
             let widget = self.obj();
@@ -107,6 +121,40 @@ mod imp {
             snapshot.append_border(&shape, &[1.; 4], &[edge; 4]);
         }
     }
+}
+
+/// Horizontal extent of the dock's visible controls, in the clip's
+/// coordinates: the buttons and fields in the header bar's start, title and
+/// end areas, ignoring the empty space and margins around them.
+fn content_extent(clip: &DockClip) -> Option<(f32, f32)> {
+    let center = crate::chrome::find_center_box(&clip.first_child()?)?;
+    let mut extent: Option<(f32, f32)> = None;
+    let mut include = |widget: &gtk::Widget| {
+        if let Some(bounds) = widget.compute_bounds(clip)
+            && bounds.width() > 0.
+        {
+            let (left, right) = (bounds.x(), bounds.x() + bounds.width());
+            extent = Some(extent.map_or((left, right), |(l, r)| (l.min(left), r.max(right))));
+        }
+    };
+    let mut part = center.first_child();
+    while let Some(area) = part {
+        if area.is_visible() {
+            if area.is::<gtk::Box>() {
+                let mut item = area.first_child();
+                while let Some(widget) = item {
+                    if widget.is_visible() {
+                        include(&widget);
+                    }
+                    item = widget.next_sibling();
+                }
+            } else {
+                include(&area);
+            }
+        }
+        part = area.next_sibling();
+    }
+    extent
 }
 
 glib::wrapper! {
