@@ -55,7 +55,7 @@ Every shortcut can be changed in **Settings → Keyboard shortcuts**: click it a
 
 **HTTPS-only mode** upgrades every plain HTTP request, including frames and subresources, to HTTPS. If a site has no working secure version, Nothing shows a warning page instead of falling back silently. You can choose to continue over HTTP for that site until the browser is closed. Local addresses such as `localhost`, `*.local`, and private IP ranges are never upgraded.
 
-**Global Privacy Control** sends `Sec-GPC: 1` with every request and sets `navigator.globalPrivacyControl` for page scripts. Sites decide whether to honour it; in some places it is a legally binding opt-out of the sale of personal data.
+**Global Privacy Control** is on by default. It sends `Sec-GPC: 1` with every request and sets `navigator.globalPrivacyControl` for page scripts. Sites decide whether to honour it; in some places it is a legally binding opt-out of the sale of personal data.
 
 **Do Not Track** is a separate switch that sends `DNT: 1` and sets `navigator.doNotTrack`. It is off by default: sites almost never honour it, and because few browsers still send it, it makes the browser easier to fingerprint.
 

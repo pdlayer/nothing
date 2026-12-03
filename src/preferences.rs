@@ -27,15 +27,18 @@ impl SearchEngine {
     }
 }
 
-#[derive(Clone, Default, Deserialize, Serialize)]
+#[derive(Clone, Deserialize, Serialize)]
 #[serde(default)]
 pub struct Preferences {
     pub search: SearchEngine,
     pub startup_page: String,
     /// Load pages over HTTPS and ask before falling back to HTTP.
     pub https_only: bool,
-    /// Send Global Privacy Control with every request. Read from the
-    /// earlier combined setting too.
+    /// Send Global Privacy Control with every request. On by default: it
+    /// is legally meaningful in some places, and enough browsers send it
+    /// (Brave, DuckDuckGo, LibreWolf, Firefox with the setting on) that it
+    /// adds little to the fingerprint. Read from the earlier combined
+    /// setting too.
     #[serde(alias = "privacy_signals")]
     pub gpc: bool,
     /// Send Do Not Track. Separate from GPC because DNT is rarely sent any
@@ -44,6 +47,20 @@ pub struct Preferences {
     pub dns: crate::dns::DnsSettings,
     /// Keyboard shortcuts changed from their defaults, by action name.
     pub shortcuts: crate::shortcuts::Overrides,
+}
+
+impl Default for Preferences {
+    fn default() -> Self {
+        Self {
+            search: SearchEngine::default(),
+            startup_page: String::new(),
+            https_only: false,
+            gpc: true,
+            dnt: false,
+            dns: crate::dns::DnsSettings::default(),
+            shortcuts: crate::shortcuts::Overrides::default(),
+        }
+    }
 }
 
 impl Preferences {
@@ -1049,4 +1066,19 @@ fn shortcuts_page(state: Rc<RefCell<Preferences>>) -> gtk::Box {
     page.append(&footer);
     refresh();
     page
+}
+
+#[cfg(test)]
+mod gpc_tests {
+    use super::*;
+
+    #[test]
+    fn gpc_is_on_by_default() {
+        assert!(Preferences::default().gpc);
+        assert!(!Preferences::default().dnt);
+        let old: Preferences = serde_json::from_str("{}").unwrap();
+        assert!(old.gpc);
+        let off: Preferences = serde_json::from_str(r#"{"privacy_signals":false}"#).unwrap();
+        assert!(!off.gpc);
+    }
 }
