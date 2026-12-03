@@ -1,6 +1,7 @@
 mod blocker;
 mod blocker_ui;
 mod chrome;
+mod clamp;
 mod dns;
 mod dock_clip;
 mod downloads;

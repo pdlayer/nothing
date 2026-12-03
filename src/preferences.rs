@@ -104,7 +104,6 @@ impl Preferences {
         let network = gtk::Box::new(gtk::Orientation::Vertical, 10);
         let panel = gtk::Box::new(gtk::Orientation::Vertical, 24);
         panel.add_css_class("preferences-content");
-        panel.set_halign(gtk::Align::Center);
         panel.set_width_request(460);
         panel.set_margin_top(48);
         panel.set_margin_bottom(32);
@@ -672,7 +671,7 @@ impl Preferences {
         });
         let content = gtk::ScrolledWindow::builder()
             .hscrollbar_policy(gtk::PolicyType::Never)
-            .child(&panel)
+            .child(&crate::clamp::Clamp::new(&panel, 760))
             .hexpand(true)
             .vexpand(true)
             .build();

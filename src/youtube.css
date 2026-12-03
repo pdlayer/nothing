@@ -19,6 +19,8 @@ ad-slot-renderer,
 .ytp-ad-overlay-container,
 .ytp-ad-image-overlay,
 .ytp-featured-product,
-.ytd-merch-shelf-renderer {
+.ytd-merch-shelf-renderer,
+snackbar-view-model:has(a[href*="answer/3037019"]),
+tp-yt-paper-toast#toast:has(a[href*="blocker"]) {
   display: none !important;
 }

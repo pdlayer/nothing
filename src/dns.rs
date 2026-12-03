@@ -454,17 +454,7 @@ async fn handshake(
     let mut port = [0u8; 2];
     client.read_exact(&mut port).await?;
     let port = u16::from_be_bytes(port);
-    let mut upstream = None;
-    for ip in addresses {
-        let address = SocketAddr::new(ip, port);
-        if let Ok(Ok(stream)) =
-            tokio::time::timeout(Duration::from_secs(10), TcpStream::connect(address)).await
-        {
-            upstream = Some(stream);
-            break;
-        }
-    }
-    let Some(upstream) = upstream else {
+    let Some(upstream) = connect_fastest(addresses, port).await else {
         reply(client, 5).await?;
         bail!("could not connect");
     };
@@ -537,6 +527,62 @@ pub fn configure(settings: &DnsSettings) {
             apply(&session, uri.as_deref());
         }
     });
+}
+
+/// Delay before trying the next address while earlier attempts are pending.
+const STAGGER: Duration = Duration::from_millis(250);
+/// Longest a single connection attempt may take.
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(8);
+
+/// Connects to the first address that answers, after RFC 8305 (Happy
+/// Eyeballs): IPv6 and IPv4 addresses take turns, a new attempt starts
+/// every 250 ms or as soon as one fails, and the first connection wins.
+/// Trying the addresses one by one, each with a 10 s timeout, made every
+/// site on a network with broken IPv6 wait 10 s per IPv6 address, and
+/// WebKit often gave up first, so pages loaded slowly or not at first try.
+async fn connect_fastest(addresses: Vec<IpAddr>, port: u16) -> Option<TcpStream> {
+    let first_v6 = addresses.first().is_some_and(IpAddr::is_ipv6);
+    let (v6, v4): (Vec<IpAddr>, Vec<IpAddr>) = addresses.into_iter().partition(IpAddr::is_ipv6);
+    let (mut first, mut second) = if first_v6 {
+        (v6.into_iter(), v4.into_iter())
+    } else {
+        (v4.into_iter(), v6.into_iter())
+    };
+    let mut ordered = Vec::new();
+    loop {
+        match (first.next(), second.next()) {
+            (None, None) => break,
+            (a, b) => ordered.extend(a.into_iter().chain(b)),
+        }
+    }
+    let mut pending = ordered.into_iter().map(|ip| SocketAddr::new(ip, port));
+    let mut attempts = tokio::task::JoinSet::new();
+    loop {
+        let started = match pending.next() {
+            Some(address) => {
+                attempts.spawn(tokio::time::timeout(
+                    CONNECT_TIMEOUT,
+                    TcpStream::connect(address),
+                ));
+                true
+            }
+            None => false,
+        };
+        if attempts.is_empty() {
+            return None;
+        }
+        let finished = if started {
+            match tokio::time::timeout(STAGGER, attempts.join_next()).await {
+                Ok(finished) => finished,
+                Err(_) => continue,
+            }
+        } else {
+            attempts.join_next().await
+        };
+        if let Some(Ok(Ok(Ok(stream)))) = finished {
+            return Some(stream);
+        }
+    }
 }
 
 fn start(settings: DnsSettings) -> Result<String> {

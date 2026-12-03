@@ -50,6 +50,39 @@
     }
   };
 
+  // YouTube answers ad blocking with an "Experiencing interruptions?"
+  // notice in the bottom-left corner ("Возникли неполадки?" in Russian).
+  // Since late 2026 it is a snackbar-view-model rather than the old toast,
+  // and its help link is often missing, so it is recognised by its text in
+  // any of the common languages. Only that notice is hidden; other notices
+  // ("Saved to Watch later", "Link copied") stay. The empty box it leaves
+  // lets clicks through.
+  const NOTICE = /interruptions\?|неполадки\?|перебои|unterbrechungen|interrupciones|interruzioni|przerwy/i;
+  const hideNotices = (root) => {
+    for (const notice of root.querySelectorAll('snackbar-view-model, tp-yt-paper-toast')) {
+      if (notice.dataset.nothingChecked === notice.textContent) continue;
+      notice.dataset.nothingChecked = notice.textContent;
+      if (NOTICE.test(notice.textContent || '') || notice.querySelector('a[href*="answer/3037019"]')) {
+        notice.style.setProperty('display', 'none', 'important');
+        const box = notice.closest('.ytSnackbarContainerSnackbarContainer');
+        if (box) box.style.setProperty('pointer-events', 'none', 'important');
+      }
+    }
+  };
+  const watched = new WeakSet();
+  setInterval(() => {
+    for (const host of document.querySelectorAll('snackbar-container, ytd-popup-container')) {
+      if (watched.has(host)) continue;
+      watched.add(host);
+      new MutationObserver(() => hideNotices(host)).observe(host, {
+        childList: true,
+        subtree: true,
+        characterData: true,
+      });
+      hideNotices(host);
+    }
+  }, 1000);
+
   // Last resort: jump to the end of an ad that still plays and press Skip.
   setInterval(() => {
     if (document.hidden) return;

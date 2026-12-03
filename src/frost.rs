@@ -30,3 +30,26 @@ pub fn rim(snapshot: &gtk::Snapshot, shape: &gsk::RoundedRect, opacity: f32) {
     let edge = gdk::RGBA::new(r as f32, g as f32, b as f32, 0.06 * opacity);
     snapshot.append_border(shape, &[1.; 4], &[edge; 4]);
 }
+
+/// `shape` shrunk by `by` px on every side, corners included.
+pub fn inset(shape: &gsk::RoundedRect, by: f32) -> gsk::RoundedRect {
+    let bounds = shape.bounds();
+    let radius = (shape.corner()[0].width() - by).max(0.);
+    gsk::RoundedRect::from_rect(
+        gtk::graphene::Rect::new(
+            bounds.x() + by,
+            bounds.y() + by,
+            (bounds.width() - 2. * by).max(0.),
+            (bounds.height() - 2. * by).max(0.),
+        ),
+        radius,
+    )
+}
+
+/// A soft 3 px band along the inside of the outline in the glass colour.
+/// It hides the stepped edge of the compositor's blur region on the corners
+/// and reads as the thickness of the glass.
+pub fn soften_edge(snapshot: &gtk::Snapshot, shape: &gsk::RoundedRect) {
+    let (r, g, b) = crate::theme::glass();
+    snapshot.append_inset_shadow(shape, &gdk::RGBA::new(r, g, b, 0.55), 0., 0., 0., 3.);
+}

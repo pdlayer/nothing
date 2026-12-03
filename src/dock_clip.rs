@@ -118,13 +118,18 @@ mod imp {
                 0.,
                 14.,
             );
-            snapshot.push_rounded_clip(&shape);
-            if glass && let Some(frost) = self.frost.get() {
-                widget.snapshot_child(frost, snapshot);
-            }
-            snapshot.pop();
             if glass {
+                // The compositor blurs a region made of whole-pixel
+                // rectangles, so on the rounded corners its edge is a
+                // staircase. Keep that region just inside the shape and
+                // let a soft inner edge in the glass colour cover the steps.
+                snapshot.push_rounded_clip(&crate::frost::inset(&shape, 1.5));
+                if let Some(frost) = self.frost.get() {
+                    widget.snapshot_child(frost, snapshot);
+                }
+                snapshot.pop();
                 crate::frost::paint(snapshot, &shape, 0.44, 1.);
+                crate::frost::soften_edge(snapshot, &shape);
             }
             snapshot.push_rounded_clip(&shape);
             if !glass {
