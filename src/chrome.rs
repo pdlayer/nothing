@@ -494,7 +494,10 @@ fn outside_dock(
         tick: RefCell::new(None),
     });
 
-    // Eases the dock to `target` width, then calls `done`.
+    // Eases the dock to `target` width, then calls `done`. Layout changes
+    // once at the start (to the wider of the two widths, with the content at
+    // its final width) and once at the end; every frame in between only
+    // redraws the shape.
     let animate: Animate = {
         let morph = morph.clone();
         let shape = shape.downgrade();
@@ -505,19 +508,23 @@ fn outside_dock(
             if let Some(previous) = morph.tick.borrow_mut().take() {
                 previous.remove();
             }
-            let start = shape.width().unwrap_or_else(|| f64::from(shape.width_px()));
+            let start = shape.shown();
             if !shape.settings().is_gtk_enable_animations() || (start - target).abs() < 1. {
-                shape.set_width(Some(target));
+                shape.set_widths(Some(target), Some(target));
+                shape.set_shown(target);
                 done();
                 return;
             }
+            shape.set_widths(Some(start.max(target)), Some(target));
+            shape.set_shown(start);
             let started = std::time::Instant::now();
             let morph_tick = morph.clone();
             let id = shape.add_tick_callback(move |shape, _| {
                 let t = (started.elapsed().as_secs_f64() / DURATION).min(1.);
-                shape.set_width(Some(start + (target - start) * ease_out(t)));
+                shape.set_shown(start + (target - start) * ease_out(t));
                 if t >= 1. {
                     morph_tick.tick.borrow_mut().take();
+                    shape.set_widths(Some(target), Some(target));
                     done();
                     gtk::glib::ControlFlow::Break
                 } else {
@@ -596,9 +603,11 @@ fn outside_dock(
         if outside {
             dock.add_css_class("outside");
             dock.set_halign(gtk::Align::Center);
-            if !was_outside {
+            shape.set_styled(true);
+            if !was_outside && full > 0. {
                 // Start from the full-width bar and shrink into the dock.
-                shape.set_width(if full > 0. { Some(full) } else { None });
+                shape.set_widths(Some(full), Some(full));
+                shape.set_shown(full);
             }
             let room = (full - GAP).max(0.);
             let target = dock_width(&bar);
@@ -607,16 +616,18 @@ fn outside_dock(
                 Box::new(|| ()),
             );
         } else {
-            dock.remove_css_class("outside");
             let dock = dock.downgrade();
             let shape_done = shape.downgrade();
             animate(
                 full.max(1.),
                 Box::new(move || {
                     if let Some(shape) = shape_done.upgrade() {
-                        shape.set_width(None);
+                        shape.set_styled(false);
+                        shape.set_widths(None, None);
+                        shape.set_shown(0.);
                     }
                     if let Some(dock) = dock.upgrade() {
+                        dock.remove_css_class("outside");
                         dock.set_halign(gtk::Align::Fill);
                     }
                 }),

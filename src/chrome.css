@@ -308,16 +308,9 @@ window.compositor-glass.dock-outside .browser-card {
   background: transparent;
   box-shadow: none;
 }
-.navigation-dock.outside .dock-pill {
-  border-radius: 16px;
-  background: #191919;
-  box-shadow: 0 6px 18px alpha(black, 0.5), 0 0 0 1px alpha(white, 0.08);
-  margin: 0 0 6px;
-}
-window.compositor-glass .navigation-dock.outside .dock-pill {
-  background: rgba(22, 22, 24, .55);
-  backdrop-filter: blur(18px);
-}
+/* The dock draws its own rounded background, border and shadow (see
+   dock_clip.rs) so its width can animate without relayout. */
+.navigation-dock.outside .dock-pill { margin: 0 0 6px; }
 .navigation-dock .navigation-grip { transition: opacity 200ms ease-out; }
 .navigation-dock.outside .navigation-grip { opacity: 0; }
 .navigation-dock.outside .navigation-edge { padding-top: 0; min-height: 4px; }

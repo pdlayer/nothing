@@ -218,24 +218,36 @@ impl Preferences {
             .iter()
             .map(|provider| provider.label())
             .collect();
-        let provider = gtk::DropDown::from_strings(&labels);
-        provider.set_selected(
+        let chosen = Rc::new(std::cell::Cell::new(
             crate::dns::Provider::ALL
                 .iter()
                 .position(|candidate| *candidate == saved_dns.provider)
-                .unwrap_or(0) as u32,
-        );
-        provider.set_valign(gtk::Align::Center);
-        provider.add_css_class("preferences-dns");
+                .unwrap_or(0),
+        ));
+        // Set once the rest of the page exists.
+        let on_provider: LateCallback = Default::default();
+        let provider = {
+            let chosen = chosen.clone();
+            let on_provider = on_provider.clone();
+            choice_grid(
+                &labels,
+                3,
+                chosen.get(),
+                Rc::new(move |index| {
+                    chosen.set(index);
+                    let callback = on_provider.borrow().clone();
+                    if let Some(callback) = callback {
+                        callback();
+                    }
+                }),
+            )
+        };
         provider.update_property(&[gtk::accessible::Property::Label("DNS server")]);
         let section = gtk::Box::new(gtk::Orientation::Vertical, 8);
-        let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
         let label = gtk::Label::new(Some("DNS server"));
         label.set_xalign(0.);
-        label.set_hexpand(true);
-        row.append(&label);
-        row.append(&provider);
-        section.append(&row);
+        section.append(&label);
+        section.append(&provider);
         let encrypted = gtk::Switch::builder()
             .active(saved_dns.encrypted)
             .valign(gtk::Align::Center)
@@ -264,15 +276,11 @@ impl Preferences {
         section.append(&dns_hint);
         network.append(&section);
         let selected_provider = {
-            let provider = provider.downgrade();
+            let chosen = chosen.clone();
             move || {
-                provider
-                    .upgrade()
-                    .and_then(|provider| {
-                        crate::dns::Provider::ALL
-                            .get(provider.selected() as usize)
-                            .copied()
-                    })
+                crate::dns::Provider::ALL
+                    .get(chosen.get())
+                    .copied()
                     .unwrap_or_default()
             }
         };
@@ -383,10 +391,10 @@ impl Preferences {
         https_only.connect_active_notify(move |_| on_edit());
         let on_edit = refresh.clone();
         let relayout = layout_dns.clone();
-        provider.connect_selected_notify(move |_| {
+        on_provider.replace(Some(Rc::new(move || {
             relayout();
             on_edit();
-        });
+        })));
         let on_edit = refresh.clone();
         let relayout = layout_dns.clone();
         encrypted.connect_active_notify(move |_| {
@@ -493,6 +501,124 @@ impl Preferences {
         root.add_controller(pointer);
         root
     }
+}
+
+/// A callback that is connected after the widget that calls it is built.
+type LateCallback = Rc<RefCell<Option<Rc<dyn Fn()>>>>;
+
+/// A grid of choices with a highlight that glides to the selected one, in the
+/// same style as the search engine picker.
+fn choice_grid(
+    labels: &[&'static str],
+    columns: usize,
+    selected: usize,
+    on_select: Rc<dyn Fn(usize)>,
+) -> gtk::Box {
+    use std::cell::Cell;
+    const GAP: f64 = 2.;
+    let rows = labels.len().div_ceil(columns).max(1);
+    let track = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    track.add_css_class("preferences-engines");
+    let grid = gtk::Grid::builder()
+        .row_spacing(GAP as i32)
+        .column_spacing(GAP as i32)
+        .row_homogeneous(true)
+        .column_homogeneous(true)
+        .build();
+    let cell = move |index: usize| ((index % columns) as f64, (index / columns) as f64);
+    let position = Rc::new(Cell::new(cell(selected)));
+    let tick = Rc::new(RefCell::new(None::<gtk::TickCallbackId>));
+    let indicator = gtk::DrawingArea::new();
+    indicator.set_can_target(false);
+    let current = position.clone();
+    let (column_count, row_count) = (columns as f64, rows as f64);
+    indicator.set_draw_func(move |_, cr, width, height| {
+        let segment_width = (f64::from(width) - GAP * (column_count - 1.)) / column_count;
+        let segment_height = (f64::from(height) - GAP * (row_count - 1.)) / row_count;
+        if segment_width < 12. || segment_height < 12. {
+            return;
+        }
+        let (column, row) = current.get();
+        let x = column * (segment_width + GAP);
+        let y = row * (segment_height + GAP);
+        let (right, bottom) = (x + segment_width, y + segment_height);
+        let radius = 6.;
+        let quarter = std::f64::consts::FRAC_PI_2;
+        cr.arc(right - radius, y + radius, radius, -quarter, 0.);
+        cr.arc(right - radius, bottom - radius, radius, 0., quarter);
+        cr.arc(x + radius, bottom - radius, radius, quarter, quarter * 2.);
+        cr.arc(x + radius, y + radius, radius, quarter * 2., quarter * 3.);
+        cr.close_path();
+        cr.set_source_rgb(56. / 255., 56. / 255., 54. / 255.);
+        let _ = cr.fill();
+    });
+    let overlay = gtk::Overlay::new();
+    overlay.set_child(Some(&indicator));
+    overlay.add_overlay(&grid);
+    overlay.set_measure_overlay(&grid, true);
+    track.append(&overlay);
+
+    let mut first: Option<gtk::ToggleButton> = None;
+    for (index, label) in labels.iter().enumerate() {
+        let choice = gtk::ToggleButton::with_label(label);
+        choice.set_focus_on_click(false);
+        if let Some(first) = &first {
+            choice.set_group(Some(first));
+        } else {
+            first = Some(choice.clone());
+        }
+        choice.set_active(index == selected);
+        let position = position.clone();
+        let indicator = indicator.downgrade();
+        let tick = tick.clone();
+        let on_select = on_select.clone();
+        choice.connect_toggled(move |choice| {
+            if !choice.is_active() {
+                return;
+            }
+            on_select(index);
+            let Some(indicator) = indicator.upgrade() else {
+                return;
+            };
+            if let Some(previous) = tick.borrow_mut().take() {
+                previous.remove();
+            }
+            let destination = cell(index);
+            if !indicator.settings().is_gtk_enable_animations() {
+                position.set(destination);
+                indicator.queue_draw();
+                return;
+            }
+            let start = position.get();
+            let position = position.clone();
+            let started = std::time::Instant::now();
+            let active = tick.clone();
+            let id = indicator.add_tick_callback(move |indicator, _| {
+                let t = (started.elapsed().as_secs_f64() / 0.2).min(1.);
+                let ease = 1. - (1. - t).powi(3);
+                position.set((
+                    start.0 + (destination.0 - start.0) * ease,
+                    start.1 + (destination.1 - start.1) * ease,
+                ));
+                indicator.queue_draw();
+                if t >= 1. {
+                    active.borrow_mut().take();
+                    glib::ControlFlow::Break
+                } else {
+                    glib::ControlFlow::Continue
+                }
+            });
+            tick.replace(Some(id));
+        });
+        grid.attach(
+            &choice,
+            (index % columns) as i32,
+            (index / columns) as i32,
+            1,
+            1,
+        );
+    }
+    track
 }
 
 /// Settings categories: stack page name and title.
