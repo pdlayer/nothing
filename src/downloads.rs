@@ -374,6 +374,86 @@ struct Item {
     bar: gtk::DrawingArea,
     fraction: Cell<f64>,
     actions: gtk::Box,
+    /// Download speed in bytes per second, sampled twice a second.
+    samples: RefCell<std::collections::VecDeque<f64>>,
+    last_sample: Cell<(Instant, u64)>,
+    /// The speed graph the progress line grows into: 0 is the line with the
+    /// name and size above it, 1 the graph.
+    graph: Cell<f64>,
+    graph_area: gtk::DrawingArea,
+    graph_tick: RefCell<Option<gtk::TickCallbackId>>,
+    /// Current speed and percentage, shown above the graph.
+    speed_label: gtk::Label,
+    percent_label: gtk::Label,
+}
+
+/// How many speed samples the graph shows (a minute at two per second).
+const SAMPLES: usize = 120;
+
+impl Item {
+    /// Average speed over the last two seconds, if sampled yet.
+    fn recent_speed(&self) -> Option<f64> {
+        let samples = self.samples.borrow();
+        let recent: Vec<f64> = samples.iter().rev().take(4).copied().collect();
+        (!recent.is_empty()).then(|| recent.iter().sum::<f64>() / recent.len() as f64)
+    }
+
+    fn sample(&self) {
+        let now = Instant::now();
+        let received = self.download.received_data_length();
+        let (then, before) = self.last_sample.replace((now, received));
+        let seconds = now.saturating_duration_since(then).as_secs_f64();
+        if seconds <= 0. {
+            return;
+        }
+        let mut samples = self.samples.borrow_mut();
+        samples.push_back(received.saturating_sub(before) as f64 / seconds);
+        while samples.len() > SAMPLES {
+            samples.pop_front();
+        }
+    }
+
+    /// Shows the graph state `value` (0 to 1): the name and size fade out
+    /// as the line grows into the graph.
+    fn show_graph(&self, value: f64) {
+        self.graph.set(value);
+        let text = (1. - value * 2.).clamp(0., 1.);
+        self.title.set_opacity(text);
+        self.status.set_opacity(text);
+        self.bar.set_opacity(if value > 0. { 0. } else { 1. });
+        let labels = ((value - 0.5) * 2.).clamp(0., 1.);
+        self.speed_label.set_opacity(labels);
+        self.percent_label.set_opacity(labels);
+        self.graph_area.queue_draw();
+    }
+
+    fn animate_graph(self: &Rc<Self>, target: f64) {
+        if let Some(id) = self.graph_tick.borrow_mut().take() {
+            id.remove();
+        }
+        let start = self.graph.get();
+        if !self.graph_area.is_mapped() || !self.graph_area.settings().is_gtk_enable_animations() {
+            self.show_graph(target);
+            return;
+        }
+        let started = Instant::now();
+        let item = Rc::downgrade(self);
+        let id = self.graph_area.add_tick_callback(move |_, _| {
+            let Some(item) = item.upgrade() else {
+                return glib::ControlFlow::Break;
+            };
+            let t = (started.elapsed().as_secs_f64() / 0.42).min(1.);
+            let eased = 1. - (1. - t).powi(4);
+            item.show_graph(start + (target - start) * eased);
+            if t >= 1. {
+                item.graph_tick.borrow_mut().take();
+                glib::ControlFlow::Break
+            } else {
+                glib::ControlFlow::Continue
+            }
+        });
+        self.graph_tick.replace(Some(id));
+    }
 }
 
 fn size(bytes: u64) -> String {
@@ -630,7 +710,7 @@ impl Downloads {
         let text = match item.state.get() {
             State::Active => {
                 let seconds = item.started.elapsed().as_secs_f64().max(0.5);
-                let speed = size((received as f64 / seconds) as u64);
+                let speed = size(item.recent_speed().unwrap_or(received as f64 / seconds) as u64);
                 match total {
                     Some(total) => format!("{} of {} · {speed}/s", size(received), size(total)),
                     None => format!("{} · {speed}/s", size(received)),
@@ -641,6 +721,16 @@ impl Downloads {
             State::Cancelled => "Cancelled".to_owned(),
         };
         item.status.set_label(&text);
+        let speed = item.recent_speed().unwrap_or(0.);
+        item.speed_label
+            .set_label(&format!("{}/s", size(speed as u64)));
+        item.percent_label
+            .set_label(&match (item.state.get(), total) {
+                (State::Active, Some(total)) => {
+                    format!("{:.0}%", received as f64 * 100. / total as f64)
+                }
+                _ => String::new(),
+            });
         item.fraction.set(match (item.state.get(), total) {
             (State::Active, Some(total)) => (received as f64 / total as f64).clamp(0., 1.),
             _ => 0.,
@@ -737,15 +827,40 @@ impl Downloads {
         status.add_css_class("download-status");
         let bar = gtk::DrawingArea::new();
         bar.set_content_height(2);
+        bar.set_vexpand(true);
+        bar.set_valign(gtk::Align::End);
         let actions = gtk::Box::new(gtk::Orientation::Horizontal, 4);
         let text = gtk::Box::new(gtk::Orientation::Vertical, 3);
         text.set_hexpand(true);
+        // Room for the speed graph; the row keeps this height in both states
+        // so switching never moves anything else.
+        text.set_size_request(-1, 54);
         text.append(&title);
         text.append(&status);
         text.append(&bar);
+        let graph_area = gtk::DrawingArea::new();
+        graph_area.set_can_target(false);
+        let speed_label = gtk::Label::new(None);
+        speed_label.add_css_class("download-graph-speed");
+        speed_label.set_halign(gtk::Align::Start);
+        speed_label.set_valign(gtk::Align::Start);
+        speed_label.set_can_target(false);
+        speed_label.set_opacity(0.);
+        let percent_label = gtk::Label::new(None);
+        percent_label.add_css_class("download-status");
+        percent_label.set_halign(gtk::Align::End);
+        percent_label.set_valign(gtk::Align::Start);
+        percent_label.set_can_target(false);
+        percent_label.set_opacity(0.);
+        let stack = gtk::Overlay::new();
+        stack.set_hexpand(true);
+        stack.set_child(Some(&text));
+        stack.add_overlay(&graph_area);
+        stack.add_overlay(&speed_label);
+        stack.add_overlay(&percent_label);
         let row = gtk::Box::new(gtk::Orientation::Horizontal, 10);
         row.add_css_class("download-row");
-        row.append(&text);
+        row.append(&stack);
         row.append(&actions);
         let item = Rc::new(Item {
             download: download.clone(),
@@ -758,6 +873,46 @@ impl Downloads {
             bar,
             fraction: Cell::new(0.),
             actions,
+            samples: RefCell::new(std::collections::VecDeque::with_capacity(SAMPLES)),
+            last_sample: Cell::new((Instant::now(), download.received_data_length())),
+            graph: Cell::new(0.),
+            graph_area,
+            graph_tick: RefCell::new(None),
+            speed_label,
+            percent_label,
+        });
+        let drawn = Rc::downgrade(&item);
+        item.graph_area.set_draw_func(move |_, cr, width, height| {
+            if let Some(item) = drawn.upgrade() {
+                draw_graph(cr, f64::from(width), f64::from(height), &item);
+            }
+        });
+        // Clicking a running download turns its line into a speed graph;
+        // clicking again turns it back.
+        let click = gtk::GestureClick::new();
+        let target = Rc::downgrade(&item);
+        click.connect_released(move |gesture, _, _, _| {
+            if let Some(item) = target.upgrade()
+                && item.state.get() == State::Active
+            {
+                gesture.set_state(gtk::EventSequenceState::Claimed);
+                let next = if item.graph.get() > 0.5 { 0. } else { 1. };
+                item.animate_graph(next);
+            }
+        });
+        item.row.add_controller(click);
+        let sampled = Rc::downgrade(&item);
+        glib::timeout_add_local(std::time::Duration::from_millis(500), move || {
+            let Some(item) = sampled.upgrade() else {
+                return glib::ControlFlow::Break;
+            };
+            if item.state.get() != State::Active {
+                return glib::ControlFlow::Break;
+            }
+            item.sample();
+            Self::update(&item);
+            item.graph_area.queue_draw();
+            glib::ControlFlow::Continue
         });
         let drawn = Rc::downgrade(&item);
         item.bar.set_draw_func(move |_, cr, width, height| {
@@ -808,6 +963,7 @@ impl Downloads {
                     });
                 Self::update(&item);
                 owner.set_actions(&item);
+                item.animate_graph(0.);
             }
         });
         let owner = Rc::downgrade(self);
@@ -819,6 +975,7 @@ impl Downloads {
                 item.state.set(State::Done);
                 Self::update(&item);
                 owner.set_actions(&item);
+                item.animate_graph(0.);
             }
         });
         self.set_actions(&item);
@@ -937,6 +1094,61 @@ pub fn install(session: &NetworkSession, strip: &gtk::Overlay) -> Rc<Downloads> 
         }
     });
     downloads
+}
+
+/// Draws the morph from the progress line to the speed graph. At 0 nothing
+/// (the line draws itself); as it grows, the line's filled part stretches to
+/// the full width and rises into the speed curve, with the current speed and
+/// percentage fading in above it.
+fn draw_graph(cr: &cairo::Context, width: f64, height: f64, item: &Item) {
+    let shown = item.graph.get();
+    if shown <= 0. || width <= 0. {
+        return;
+    }
+    let baseline = height - 1.;
+    let top = 18.;
+    let fraction = item.fraction.get();
+    let reach = width * (fraction + (1. - fraction) * shown);
+    let samples = item.samples.borrow();
+    let peak = samples.iter().copied().fold(1., f64::max);
+    let points: Vec<(f64, f64)> = if samples.len() < 2 {
+        vec![(0., baseline), (reach, baseline)]
+    } else {
+        let last = (samples.len() - 1) as f64;
+        samples
+            .iter()
+            .enumerate()
+            .map(|(index, speed)| {
+                let x = reach * index as f64 / last;
+                let y = baseline - shown * (speed / peak) * (baseline - top);
+                (x, y)
+            })
+            .collect()
+    };
+    // Track behind the line, fading as the graph takes over.
+    cr.set_source_rgba(1., 1., 1., 0.08 * (1. - shown));
+    cr.rectangle(0., baseline - 1., width, 2.);
+    let _ = cr.fill();
+    // Area under the curve.
+    cr.move_to(0., baseline);
+    for (x, y) in &points {
+        cr.line_to(*x, *y);
+    }
+    cr.line_to(reach, baseline);
+    cr.close_path();
+    cr.set_source_rgba(BLUE.0, BLUE.1, BLUE.2, 0.22 * shown);
+    let _ = cr.fill();
+    // The curve itself, which starts out as the progress line.
+    cr.set_line_width(2. - 0.5 * shown);
+    cr.set_line_join(cairo::LineJoin::Round);
+    cr.set_line_cap(cairo::LineCap::Round);
+    let (first_x, first_y) = points[0];
+    cr.move_to(first_x, first_y);
+    for (x, y) in points.iter().skip(1) {
+        cr.line_to(*x, *y);
+    }
+    cr.set_source_rgb(BLUE.0, BLUE.1, BLUE.2);
+    let _ = cr.stroke();
 }
 
 fn draw_bar(

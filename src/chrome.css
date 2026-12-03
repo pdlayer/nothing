@@ -555,3 +555,7 @@ window.compositor-glass .permission-prompt {
   transition: background-color 120ms ease-out, color 120ms ease-out;
 }
 .downloads-panel button.download-action:hover { background: #2c2c2b; color: #efefeb; }
+
+/* Speed graph of a running download. */
+.download-graph-speed { font-size: 12px; font-weight: 600; color: #efefeb; }
+.download-row { min-height: 0; }
